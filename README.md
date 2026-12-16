@@ -124,7 +124,7 @@ npm test
 
 Requirements:
 
-- DeepSeek Harness `>=0.2.2-rc.1 <0.3.0-0`
+- DeepSeek Harness `>=0.2.2-rc.1 <0.4.0-0`
 - A Chromium-based DSH client with the CSS Custom Highlight API
 - macOS, Windows, or Linux
 

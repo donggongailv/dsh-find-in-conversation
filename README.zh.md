@@ -106,7 +106,7 @@ npm test
 
 要求：
 
-- DeepSeek Harness `>=0.2.2-rc.1 <0.3.0-0`
+- DeepSeek Harness `>=0.2.2-rc.1 <0.4.0-0`
 - 支持 CSS Custom Highlight API 的 Chromium 内核 DSH 客户端
 - macOS、Windows 或 Linux
 

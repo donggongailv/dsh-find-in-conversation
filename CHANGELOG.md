@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-15
+
+### Changed
+
+- Added DeepSeek Harness 0.3.x compatibility; `engines.dsh` now accepts
+  `>=0.2.2-rc.1 <0.4.0-0`.
+- Declared `data-window-drag-exclude` on the find trigger and find bar for
+  macOS Desktop.
+- Redesigned the wrap toast as a larger square notice with a theme-aware
+  surface, icon-over-text layout, and direction-specific wrap icons.
+
 ## [1.0.1] - 2026-11-15
 
 ### Changed
@@ -36,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.0
 [1.0.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.0.1
 [1.0.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.0.0

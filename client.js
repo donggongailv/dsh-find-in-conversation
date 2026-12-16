@@ -23,8 +23,9 @@ window.__ModuleLoader__.load({
     const SEARCH_RETRY_LIMIT = 20;
     const VIEWPORT_MARGIN = 10;
     const SCROLL_SUPPRESS_MS = 120;
-    const TOAST_OFFSET_Y = 64;
-    const TOAST_TOP_INSET = 28;
+    const WRAP_TOAST_SIZE = 152;
+    const TOAST_OFFSET_Y = WRAP_TOAST_SIZE / 2 + 40;
+    const TOAST_TOP_INSET = WRAP_TOAST_SIZE / 2 + 12;
     const ALL_HIGHLIGHT = 'dsh-fic-all';
     const ACTIVE_HIGHLIGHT = 'dsh-fic-active';
     const PULSE_HIGHLIGHT = 'dsh-fic-active-pulse';
@@ -231,19 +232,26 @@ window.__ModuleLoader__.load({
 .dsh-fic-wrap-toast {
   position: fixed;
   z-index: 950;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  max-width: calc(100vw - 32px);
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(${WRAP_TOAST_SIZE}px, calc(100vw - 32px));
+  height: min(${WRAP_TOAST_SIZE}px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 22px;
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1.35;
-  white-space: nowrap;
+  text-align: center;
+  white-space: normal;
   pointer-events: none;
   transform: translate(-50%, -50%);
   animation:
@@ -252,8 +260,12 @@ window.__ModuleLoader__.load({
 }
 .dsh-fic-wrap-icon {
   color: inherit;
-  font-size: 15px;
+  font-size: 32px;
   line-height: 1;
+}
+.dsh-fic-wrap-text {
+  display: block;
+  max-width: 100%;
 }
 @keyframes dsh-fic-wrap-toast-in {
   from {
@@ -867,8 +879,12 @@ window.__ModuleLoader__.load({
             const viewport = conversationViewport(root);
             if (box.width <= 0 || viewport.bottom <= viewport.top) return;
             const centerY = (viewport.top + viewport.bottom) / 2;
+            const halfWidth = Math.min(WRAP_TOAST_SIZE, window.innerWidth - 32) / 2;
+            const centerX = box.left + box.width / 2;
             setToastPosition({
-              left: Math.round(box.left + box.width / 2),
+              left: Math.round(
+                Math.min(Math.max(centerX, halfWidth + 16), window.innerWidth - halfWidth - 16),
+              ),
               // Keep the transient toast clear of a page-turn match centered below it.
               top: Math.max(
                 Math.round(viewport.top + TOAST_TOP_INSET),
@@ -1211,6 +1227,7 @@ window.__ModuleLoader__.load({
             title: `${t('search.open')} (${OPEN_CHORD})`,
             'aria-label': t('search.open'),
             'aria-expanded': open,
+            'data-window-drag-exclude': '',
             onClick: () => (open ? close() : openBar()),
           },
           searchIcon(),
@@ -1224,6 +1241,7 @@ window.__ModuleLoader__.load({
             className: 'dsh-fic-bar',
             role: 'search',
             'aria-label': t('search.label'),
+            'data-window-drag-exclude': '',
             style: {
               top: position.top,
               right: position.right,
@@ -1356,8 +1374,16 @@ window.__ModuleLoader__.load({
                   'aria-atomic': 'true',
                   style: { left: toastPosition.left, top: toastPosition.top },
                 },
-                h('span', { className: 'dsh-fic-wrap-icon', 'aria-hidden': true }, '↺'),
-                t(wrapNotice === 'first' ? 'search.wrappedToFirst' : 'search.wrappedToLast'),
+                h(
+                  'span',
+                  { className: 'dsh-fic-wrap-icon', 'aria-hidden': true },
+                  wrapNotice === 'first' ? '↻' : '↺',
+                ),
+                h(
+                  'span',
+                  { className: 'dsh-fic-wrap-text' },
+                  t(wrapNotice === 'first' ? 'search.wrappedToFirst' : 'search.wrappedToLast'),
+                ),
               )
             : null;
 

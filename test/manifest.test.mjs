@@ -26,6 +26,7 @@ test('package metadata describes a publishable DSH client bundle', () => {
   assert.equal(pkg.exports['./client'], './client.js');
   assert.equal(pkg.exports['./icon'], './assets/icon.svg');
   assert.equal(pkg.icon, './assets/icon.svg');
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.1 <0.4.0-0');
   assert.ok(pkg.files.includes('client.js'));
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('locale/*.json'));
@@ -47,6 +48,12 @@ test('client bundle is a self-contained module-loader registration', () => {
   assert.match(client, /#FFFB00/);
   assert.match(client, /#B4D8FD/);
   assert.match(client, /::highlight\(dsh-fic-all\)/);
+  assert.match(client, /'data-window-drag-exclude': ''/);
+  assert.match(
+    client,
+    /\.dsh-fic-wrap-toast\s*\{[\s\S]*?flex-direction:\s*column[\s\S]*?background: var\(--dsw-alias-bg-overlay\)/,
+  );
+  assert.match(client, /wrapNotice === 'first' \? '↻' : '↺'/);
   assert.doesNotMatch(client, /cfind/);
 });
 
