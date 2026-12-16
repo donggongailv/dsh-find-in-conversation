@@ -30,6 +30,7 @@ test('package metadata describes a publishable DSH client bundle', () => {
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.2');
   assert.ok(pkg.files.includes('client.js'));
   assert.ok(pkg.files.includes('docs'));
+  assert.ok(pkg.files.includes('assets/readme-demo.webp'));
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('README.md'));
   assert.ok(pkg.files.includes('README.en.md'));

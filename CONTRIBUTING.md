@@ -59,9 +59,10 @@ short polling interval. If a change does not appear, refresh the page.
 - Run `npm run check`, `npm run test:e2e`, and describe the behavior you verified.
 - Add or update an `e2e/run.mjs` scenario for navigation, scrolling, scope, or
   keyboard changes; static manifest checks do not exercise the browser.
-- Never add screenshots of real conversations, workspace lists, or local paths
-  to README files, docs, issues, or the package. Use synthetic artwork such as
-  `docs/preview.svg` instead.
+- Never add screenshots containing workspace names, session titles, local
+  paths, or other private data to README files, docs, issues, or the package.
+  Use an approved, sanitized demo such as `assets/readme-demo.webp` or synthetic
+  artwork such as `docs/preview.svg`; ask before adding any real UI capture.
 - Include a short note when a change affects keyboard handling, IME behavior,
   or DOM access.
 - Keep changes focused; visual polish and search behavior should be reviewable

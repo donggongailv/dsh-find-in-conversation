@@ -14,6 +14,10 @@
 
 English | [中文](README.md)
 
+![Find bar example: searching for “你”, showing 1/3 and the wrapped-to-first notice](assets/readme-demo.webp)
+
+Example: searching for “你” finds 3 matches, with the first one active; wrapping from the last match returns to the first with a brief notice.
+
 ## What it is
 
 A small client-only plugin. It adds a search button to the conversation header; press `⌘F` / `Ctrl+F` to find text in the current conversation, highlight every match in yellow and the active match in blue, and jump between results.

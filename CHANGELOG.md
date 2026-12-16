@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.10] - 2026-12-16
+
+### Added
+
+- Added an approved, sanitized demo image to the READMEs showing a `1/3`
+  search result, the highlighter/matched highlights, and the wrapped-to-first
+  notice. It contains no workspace names, session titles, or local paths.
+
 ## [1.1.9] - 2026-12-16
 
 ### Changed
@@ -188,7 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.9...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.10...HEAD
+[1.1.10]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.10
 [1.1.9]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.9
 [1.1.8]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.8
 [1.1.7]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.7
