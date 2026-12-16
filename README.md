@@ -25,7 +25,7 @@ without losing your place.
 
 ## Screenshot
 
-![Find bar showing the current match, match count, highlight-all, and match case](assets/screenshot.webp)
+![Find bar showing the current match, a 3/4 match count, highlight-all and match-case icon toggles, and highlighted matches](assets/screenshot.webp)
 
 The screenshot shows the find bar over a conversation. Other matches stay yellow;
 the active match settles into blue after the 500 ms pulse.
@@ -60,6 +60,10 @@ requests, and no changes to the conversation text.
   `#B4D8FD` with black text.
 - **Per-line halos.** Wrapped matches get one halo per rendered line instead of
   one large box around the whole range.
+- **Compact controls.** The counter reads `current/total` (for example `3/9`,
+  or `5000/5000+` at the cap), with a localized full label for screen readers.
+  Highlight-all and match-case are icon toggles with tooltips and pressed
+  states.
 - **Wrap feedback.** Moving past the last match or before the first shows a
   brief centered toast so the loop is obvious.
 - **IME aware.** While a Chinese/Japanese input-method candidate window is open,
@@ -181,8 +185,8 @@ It defaults to 5000 and accepts 1–50000; a new value applies on the next scan.
 - Search covers the currently rendered transcript. History that has not been
   loaded, virtualized rows, and folded rows hidden by DSH (`hidden="until-found"`)
   are not searchable.
-- At most 5000 matches are indexed; the counter shows `5000+`. Past the cap,
-  navigation stops at the indexed ends instead of looping.
+- At most 5000 matches are indexed; the counter shows `5000/5000+`. Past the
+  cap, navigation stops at the indexed ends instead of looping.
 - On-screen matches use minimal scrolling: when the next match is already fully
   visible, `⌘G` / `⇧⌘G` moves the highlight and counter without scrolling. While
   DSH auto-follows a streaming tail, new output can still pull the view back to

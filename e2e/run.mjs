@@ -114,7 +114,7 @@ scenario(
   async (page) => {
     await mount(page, { fixture: 'rows', rowCount: 4 });
     let snap = await openSearch(page, 'needle');
-    assertCount(snap, '1 of 4', 'open');
+    assertCount(snap, '1/4', 'open');
     assert(snap.active?.rect?.width > 0, 'active range should have geometry');
     assert(snap.active?.fitsClip && snap.active?.visible, 'first match should be visible');
     assert(
@@ -128,17 +128,17 @@ scenario(
     );
     await pressG(page);
     snap = await snapshot(page);
-    assertCount(snap, '2 of 4', 'next');
+    assertCount(snap, '2/4', 'next');
     assert(snap.highlights.all === 4, 'active change must not rebuild the all-match highlight');
     await pressG(page);
     snap = await snapshot(page);
-    assertCount(snap, '3 of 4', 'next offscreen');
+    assertCount(snap, '3/4', 'next offscreen');
     assert(snap.scrollTop > 0, 'offscreen target should scroll');
     assert(snap.active?.fitsClip && snap.active?.visible, 'third match should be visible');
     await pressG(page);
     await pressG(page);
     snap = await snapshot(page);
-    assertCount(snap, '1 of 4', 'wrap');
+    assertCount(snap, '1/4', 'wrap');
     assert(snap.toast, 'wrap should show the toast');
     assert(snap.scrollTop === 0, 'wrap should scroll back to the first match');
   },
@@ -150,11 +150,11 @@ scenario(
   async (page) => {
     await mount(page, { fixture: 'rows', rowCount: 4, strict: true });
     let snap = await openSearch(page, 'needle');
-    assertCount(snap, '1 of 4', 'strict open');
+    assertCount(snap, '1/4', 'strict open');
     assert(snap.highlights.all === 4, `strict all highlight count ${snap.highlights.all} != 4`);
     await pressG(page);
     snap = await snapshot(page);
-    assertCount(snap, '2 of 4', 'strict next');
+    assertCount(snap, '2/4', 'strict next');
     await page.evaluate(() => window.__E2E__.pressKey('Escape'));
     await page.evaluate(() =>
       window.__E2E__.waitFor(() => !document.querySelector('.dsh-fic-bar'), 2500, 'bar closed'),
@@ -170,7 +170,7 @@ scenario(
       ),
     );
     snap = await snapshot(page);
-    assertCount(snap, '1 of 4', 'strict reopened');
+    assertCount(snap, '1/4', 'strict reopened');
     assert(snap.highlights.all === 4, 'reopened highlight count');
   },
 );
@@ -181,17 +181,17 @@ scenario(
   async (page) => {
     await mount(page, { fixture: 'phrase' });
     let snap = await openSearch(page, 'alpha beta');
-    assertCount(snap, '1 of 1', 'inline phrase');
+    assertCount(snap, '1/1', 'inline phrase');
     assert(snap.active?.text === 'alpha beta', `active text "${snap.active?.text}"`);
     await search(page, 'alphabeta');
     snap = await snapshot(page);
-    assertCount(snap, '0 of 0', 'joined words must not match');
+    assertCount(snap, '0/0', 'joined words must not match');
     await search(page, 'gamma');
     snap = await snapshot(page);
-    assertCount(snap, '1 of 1', 'code line');
+    assertCount(snap, '1/1', 'code line');
     await search(page, 'gammadelta');
     snap = await snapshot(page);
-    assertCount(snap, '0 of 0', 'joined code lines must not match');
+    assertCount(snap, '0/0', 'joined code lines must not match');
   },
 );
 
@@ -209,7 +209,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.waitFrames(2));
     await pressG(page);
     const snap = await snapshot(page);
-    assertCount(snap, '4 of 30', 'nested target');
+    assertCount(snap, '4/30', 'nested target');
     const inner = snap.inner[0];
     assert(inner && inner.scrollTop > 0, `inner scroller should move (was ${inner?.scrollTop})`);
     assert(snap.active?.fitsClip && snap.active?.visible, 'target should be visible');
@@ -240,7 +240,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.waitFrames(2));
     await pressG(page);
     const snap = await snapshot(page);
-    assertCount(snap, '3 of 30', 'sticky target');
+    assertCount(snap, '3/30', 'sticky target');
     assert(snap.active?.fitsClip && snap.active?.visible, 'target should be visible');
     assert(
       !snap.active?.hit?.isInnerSticky,
@@ -277,7 +277,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.waitFrames(2));
     await pressG(page);
     const snap = await snapshot(page);
-    assertCount(snap, '3 of 30', 'partial sticky target');
+    assertCount(snap, '3/30', 'partial sticky target');
     assert(snap.active?.fitsClip && snap.active?.visible, 'target should be visible');
     const state = await page.evaluate(() => {
       const banner = document.querySelector('.fic-inner-sticky');
@@ -335,7 +335,7 @@ scenario(
     );
     await search(page, 'needle');
     let snap = await snapshot(page);
-    assertCount(snap, '1 of 4', 'opened from header');
+    assertCount(snap, '1/4', 'opened from header');
 
     // Escape inside the composer belongs to the composer.
     await page.evaluate(() => {
@@ -374,7 +374,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.pressKey('g'));
     await page.evaluate(() => window.__E2E__.waitFrames(2));
     snap = await snapshot(page);
-    assertCount(snap, '1 of 4', 'Cmd+G outside conversation');
+    assertCount(snap, '1/4', 'Cmd+G outside conversation');
     // Cmd/Ctrl+F from another input neither closes nor steals focus.
     await page.evaluate(() => window.__E2E__.pressKey('f'));
     await page.evaluate(() => window.__E2E__.waitFrames(2));
@@ -419,7 +419,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.sleep(60));
     await pressG(page);
     const snap = await snapshot(page);
-    assertCount(snap, '6 of 8', 'after turn-rail jump');
+    assertCount(snap, '6/8', 'after turn-rail jump');
     assert(
       snap.scrollTop >= 2000,
       `viewport should stay at the rail target, got ${snap.scrollTop}`,
@@ -443,7 +443,7 @@ scenario(
     await page.evaluate(() => window.__E2E__.waitFrames(2));
     await page.evaluate(() => window.__E2E__.sleep(60));
     const snap = await snapshot(page);
-    assertCount(snap, '3 of 3', 'stale refresh');
+    assertCount(snap, '3/3', 'stale refresh');
     assert(snap.active?.text === 'needle', `active text "${snap.active?.text}"`);
     assert(
       snap.active?.rect?.width > 0 && snap.active?.fitsClip,
@@ -462,10 +462,10 @@ scenario(
   async (page) => {
     await mount(page, { fixture: 'scope' });
     let snap = await openSearch(page, 'needle');
-    assertCount(snap, '1 of 2', 'scope total');
+    assertCount(snap, '1/2', 'scope total');
     await search(page, 'needle_visible');
     snap = await snapshot(page);
-    assertCount(snap, '1 of 1', 'visible math');
+    assertCount(snap, '1/1', 'visible math');
     assert(snap.active?.text === 'needle_visible', `visible math text "${snap.active?.text}"`);
     assert(snap.active?.fitsClip && snap.active?.visible, 'the math match should be visible');
     for (const query of [
@@ -484,7 +484,7 @@ scenario(
     ]) {
       await search(page, query);
       snap = await snapshot(page);
-      assertCount(snap, '0 of 0', `excluded "${query}"`);
+      assertCount(snap, '0/0', `excluded "${query}"`);
     }
   },
 );
@@ -492,14 +492,54 @@ scenario(
 scenario('focus', 'Bar buttons keep keyboard focus in the search input', async (page) => {
   await mount(page, { fixture: 'rows', rowCount: 3 });
   await openSearch(page, 'needle');
+  const controls = await page.evaluate(() =>
+    [...document.querySelectorAll('.dsh-fic-options .dsh-fic-toggle')].map((button) => ({
+      title: button.getAttribute('title'),
+      ariaLabel: button.getAttribute('aria-label'),
+      pressed: button.getAttribute('aria-pressed'),
+      text: button.textContent.trim(),
+      svg: !!button.querySelector('svg'),
+    })),
+  );
+  assert(controls.length === 2, `expected two option toggles, got ${controls.length}`);
+  assert(
+    controls[0].title === 'Highlight all' &&
+      controls[0].ariaLabel === 'Highlight all' &&
+      controls[0].pressed === 'true' &&
+      controls[0].svg &&
+      controls[0].text === '',
+    `highlight-all toggle: ${JSON.stringify(controls[0])}`,
+  );
+  assert(
+    controls[1].title === 'Match case' &&
+      controls[1].ariaLabel === 'Match case' &&
+      controls[1].pressed === 'false' &&
+      controls[1].svg &&
+      controls[1].text === '',
+    `match-case toggle: ${JSON.stringify(controls[1])}`,
+  );
+  let snap = await snapshot(page);
+  assert(
+    snap.count.text === '1/3' && snap.count.label === '1 of 3',
+    `count should be compact with a full aria label: ${JSON.stringify(snap.count)}`,
+  );
   await page.click('.dsh-fic-nav .dsh-fic-icon-button:last-child');
   await page.evaluate(() => window.__E2E__.waitFrames(2));
-  let snap = await snapshot(page);
+  snap = await snapshot(page);
   assert(snap.inputFocused, `focus moved to ${JSON.stringify(snap.activeElement)} after next`);
   await page.click('.dsh-fic-options .dsh-fic-toggle:last-child');
   await page.evaluate(() => window.__E2E__.waitFrames(2));
   snap = await snapshot(page);
   assert(snap.inputFocused, `focus moved to ${JSON.stringify(snap.activeElement)} after toggle`);
+  const pressed = await page.evaluate(() =>
+    [...document.querySelectorAll('.dsh-fic-options .dsh-fic-toggle')].map((button) =>
+      button.getAttribute('aria-pressed'),
+    ),
+  );
+  assert(
+    pressed[1] === 'true',
+    `match-case toggle should be pressed, got ${JSON.stringify(pressed)}`,
+  );
 });
 
 scenario('cap', 'The 5000-match cap does not jump away or wrap', async (page) => {
@@ -514,11 +554,11 @@ scenario('cap', 'The 5000-match cap does not jump away or wrap', async (page) =>
   );
   await pressG(page);
   snap = await snapshot(page);
-  assertCount(snap, '5000 of 5000+', 'at cap next');
+  assertCount(snap, '5000/5000+', 'at cap next');
   assert(snap.scrollTop === before.scrollTop && !snap.toast, 'next at cap should be a no-op');
   await pressG(page, { shift: true });
   snap = await snapshot(page);
-  assertCount(snap, '4999 of 5000+', 'at cap previous');
+  assertCount(snap, '4999/5000+', 'at cap previous');
   assert(snap.scrollTop < before.scrollTop, 'previous at cap should scroll to the target');
 });
 
@@ -533,11 +573,11 @@ scenario(
     });
     const before = await snapshot(page);
     let snap = await openSearch(page, 'needle', 15000);
-    assertCount(snap, '12 of 12+', 'config cap open');
+    assertCount(snap, '12/12+', 'config cap open');
     assert(snap.scrollTop === before.scrollTop, 'config cap must not jump the viewport');
     await pressG(page);
     snap = await snapshot(page);
-    assertCount(snap, '12 of 12+', 'config cap next');
+    assertCount(snap, '12/12+', 'config cap next');
     assert(snap.scrollTop === before.scrollTop && !snap.toast, 'config cap next should be a no-op');
   },
 );

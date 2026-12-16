@@ -13,7 +13,8 @@
     'search.matchCase': 'Match case',
     'search.highlightAll': 'Highlight all',
     'search.close': 'Close search',
-    'search.count': '{current} of {total}',
+    'search.count': '{current}/{total}',
+    'search.countLabel': '{current} of {total}',
     'search.wrappedToFirst': 'Looped to first match',
     'search.wrappedToLast': 'Looped to last match',
   };
@@ -580,13 +581,15 @@
 
   function snapshot() {
     const scroller = scrollerEl();
-    const count = countText();
-    const match = /^(\d+) of (\d+)(\+?)$/.exec(count);
+    const countEl = document.querySelector('.dsh-fic-count');
+    const count = countEl?.textContent ?? '';
+    const match = /^(\d+)\/(\d+)(\+?)$/.exec(count);
     const highlights = highlightRanges();
     const activeEl = document.activeElement;
     return {
       count: {
         text: count,
+        label: countEl?.getAttribute('aria-label') ?? null,
         current: match ? Number(match[1]) : null,
         total: match ? Number(match[2]) : null,
         truncated: !!match?.[3],
@@ -662,8 +665,8 @@
     await waitFor(
       () => {
         const text = countText();
-        if (!/^\d+ of \d+\+?$/.test(text)) return false;
-        if (text.startsWith('0 ')) return true;
+        if (!/^\d+\/\d+\+?$/.test(text)) return false;
+        if (text.startsWith('0/')) return true;
         return (
           snapshot().highlights.all + snapshot().highlights.active + snapshot().highlights.pulse > 0
         );

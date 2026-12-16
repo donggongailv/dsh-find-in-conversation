@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-16
+
+### Changed
+
+- The match counter now uses compact `current/total` text such as `3/9`
+  (`5000/5000+` at the cap), while an `aria-label` keeps the full localized
+  sentence for screen readers.
+- Highlight all and match case are now icon-only toggles (highlighted lines and
+  `Aa`) with hover tooltips, pressed styling, and localized labels.
+- Refreshed the README screenshot and the detail-page preview illustration to
+  match the icon controls.
+
 ## [1.1.5] - 2026-12-16
 
 ### Added
@@ -145,7 +157,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.6
 [1.1.5]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.5
 [1.1.4]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.4
 [1.1.3]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.3

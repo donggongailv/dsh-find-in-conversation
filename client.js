@@ -86,7 +86,8 @@ window.__ModuleLoader__.load({
         'search.matchCase': 'Match case',
         'search.highlightAll': 'Highlight all',
         'search.close': 'Close search',
-        'search.count': '{current} of {total}',
+        'search.count': '{current}/{total}',
+        'search.countLabel': '{current} of {total}',
         'search.wrappedToFirst': 'Looped to first match',
         'search.wrappedToLast': 'Looped to last match',
       },
@@ -99,7 +100,8 @@ window.__ModuleLoader__.load({
         'search.matchCase': '区分大小写',
         'search.highlightAll': '高亮全部',
         'search.close': '关闭查找',
-        'search.count': '第 {current} 项，共 {total} 项',
+        'search.count': '{current}/{total}',
+        'search.countLabel': '第 {current} 项，共 {total} 项',
         'search.wrappedToFirst': '已循环到第一项',
         'search.wrappedToLast': '已循环到末项',
       },
@@ -179,8 +181,8 @@ window.__ModuleLoader__.load({
 }
 .dsh-fic-count {
   flex: none;
-  min-width: 96px;
-  padding: 0 2px;
+  min-width: 44px;
+  padding: 0 4px;
   text-align: right;
   color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
@@ -228,38 +230,31 @@ window.__ModuleLoader__.load({
 .dsh-fic-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 26px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
+  line-height: 1;
 }
 .dsh-fic-toggle:hover {
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
 }
 .dsh-fic-toggle[aria-pressed="true"] {
-  border-color: var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-2);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-2));
   color: var(--dsw-alias-label-primary);
 }
-.dsh-fic-check {
-  display: inline-block;
-  width: 9px;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 1;
-  text-align: center;
-  visibility: hidden;
-}
-.dsh-fic-toggle[aria-pressed="true"] .dsh-fic-check {
-  visibility: visible;
+.dsh-fic-glyph {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
 }
 .dsh-fic-wrap-toast {
   position: fixed;
@@ -1176,6 +1171,60 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function matchCaseIcon() {
+      return h(
+        'svg',
+        {
+          width: 18,
+          height: 16,
+          viewBox: '0 0 18 16',
+          fill: 'none',
+          'aria-hidden': true,
+          focusable: false,
+        },
+        h('path', {
+          d: 'M1.5 13.5 5.8 3.5l4.2 10M2.9 10.4h5.8',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'M14.8 7.8v5.7M14.8 9.2c0-1.2-.9-2-2.1-2s-2.1.8-2.1 2v2c0 1.2.9 2 2.1 2s2.1-.8 2.1-2',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      );
+    }
+
+    function highlightAllIcon() {
+      return h(
+        'svg',
+        {
+          width: 18,
+          height: 16,
+          viewBox: '0 0 18 16',
+          'aria-hidden': true,
+          focusable: false,
+        },
+        h('rect', { x: 1.5, y: 2.3, width: 15, height: 4, rx: 1.6, fill: '#FFFB00' }),
+        h('rect', { x: 3.5, y: 3.8, width: 9, height: 1.2, rx: 0.6, fill: '#253042' }),
+        h('rect', { x: 1.5, y: 8.3, width: 15, height: 4, rx: 1.6, fill: '#FFFB00' }),
+        h('rect', { x: 3.5, y: 9.8, width: 11, height: 1.2, rx: 0.6, fill: '#253042' }),
+        h('rect', {
+          x: 1.5,
+          y: 14,
+          width: 9,
+          height: 1.5,
+          rx: 0.75,
+          fill: 'currentColor',
+          opacity: 0.55,
+        }),
+      );
+    }
+
     // Imperative session state: scans, navigation, highlights, pulse, shortcuts.
     class FindSession {
       constructor(sessionId, config) {
@@ -1844,7 +1893,9 @@ window.__ModuleLoader__.load({
         const matches = ranges.length;
         const current = matches === 0 ? 0 : activeIndex + 1;
         const total = truncated ? `${matches}+` : matches;
-        const countText = composing || !query.trim() ? '—' : t('search.count', { current, total });
+        const emptyCount = composing || !query.trim();
+        const countText = emptyCount ? '—' : t('search.count', { current, total });
+        const countLabel = emptyCount ? undefined : t('search.countLabel', { current, total });
 
         const trigger = h(
           'button',
@@ -1904,6 +1955,7 @@ window.__ModuleLoader__.load({
               role: 'status',
               'aria-live': 'polite',
               'aria-atomic': 'true',
+              'aria-label': countLabel,
               'data-empty': matches === 0 ? 'true' : 'false',
             },
             countText,
@@ -1953,8 +2005,7 @@ window.__ModuleLoader__.load({
                 onMouseDown: keepInputFocus,
                 onClick: () => session.setHighlightAll(!highlightAll),
               },
-              h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),
-              t('search.highlightAll'),
+              highlightAllIcon(),
             ),
             h(
               'button',
@@ -1967,8 +2018,7 @@ window.__ModuleLoader__.load({
                 onMouseDown: keepInputFocus,
                 onClick: () => session.setMatchCase(!matchCase),
               },
-              h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),
-              t('search.matchCase'),
+              matchCaseIcon(),
             ),
           ),
           h(
