@@ -158,9 +158,12 @@ The plugin is client-only; there is no server-side configuration.
 - Measurement is shared between visibility, anchoring, and reveal; navigation
   scrolls the matched range itself through nested scroll containers (process
   groups, code blocks) instead of centering a tall parent element.
+- Search state lives in a plain `FindSession` controller (scanning, navigation,
+  highlights, pulse, wrap notice, shortcuts, scroll intent); React renders its
+  snapshot through `useSyncExternalStore`.
 - Timers, observers, listeners, styles, and locale registrations are owned by
-  React/Cordis effects so closing the bar, HMR, or uninstalling the plugin
-  removes them.
+  the controller or React/Cordis effects so closing the bar, HMR, or uninstalling
+  the plugin removes them.
 
 ## Scope and limitations
 

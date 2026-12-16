@@ -391,7 +391,12 @@
     plugin.apply(makeCtx());
     if (!state.component) throw new Error('plugin did not register a slot component');
     state.reactRoot = window.ReactDOM.createRoot(mountContainer);
-    state.reactRoot.render(window.React.createElement(state.component, { sessionId: SESSION_ID }));
+    const component = window.React.createElement(state.component, { sessionId: SESSION_ID });
+    state.reactRoot.render(
+      options.strict
+        ? window.React.createElement(window.React.StrictMode, null, component)
+        : component,
+    );
     state.mounted = true;
     await waitFrames(3);
     await sleep(20);

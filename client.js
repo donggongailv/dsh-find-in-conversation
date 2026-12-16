@@ -447,6 +447,21 @@ window.__ModuleLoader__.load({
       return best !== undefined && best.getAttribute('data-conversation-session') === sessionId;
     }
 
+    function headerBelongsToSession(root, header) {
+      let container = root.parentElement;
+      for (
+        let depth = 0;
+        container &&
+        depth < 5 &&
+        container !== document.body &&
+        container !== document.documentElement;
+        depth += 1, container = container.parentElement
+      ) {
+        if (container.contains(header)) return true;
+      }
+      return false;
+    }
+
     function inSessionScope(sessionId, target = document.activeElement) {
       if (
         !target ||
@@ -464,7 +479,7 @@ window.__ModuleLoader__.load({
       if (!root) return false;
       if (root.contains(target)) return true;
       const header = target.closest('header');
-      return !!(header && header.parentElement && header.parentElement.contains(root));
+      return !!(header && headerBelongsToSession(root, header));
     }
 
     function shouldCloseFindOnEscape(sessionId, target = document.activeElement) {
@@ -1162,66 +1177,608 @@ window.__ModuleLoader__.load({
     }
 
     // The find bar itself. The component owns all transient UI state.
+    // Imperative session state: scans, navigation, highlights, pulse, shortcuts.
+    class FindSession {
+      constructor(sessionId) {
+        this.sessionId = sessionId;
+        this.listeners = new Set();
+        this.keydownAttached = false;
+        this.open = false;
+        this.query = '';
+        this.composing = false;
+        this.matchCase = false;
+        this.highlightAll = true;
+        this.ranges = [];
+        this.activeIndex = 0;
+        this.truncated = false;
+        this.wrapNotice = null;
+        this.wrapRevision = 0;
+        this.pulse = null;
+        this.pulseHighlight = false;
+        this.pulseTick = 0;
+        this.viewportDirty = false;
+        this.userScrollUntil = 0;
+        this.suppressScrollUntil = 0;
+        this.previousFocus = null;
+        this.input = null;
+        this.destroyed = false;
+        this.searchRuntime = null;
+        this.searchKey = '';
+        this.gestureCleanup = null;
+        this.pulseCleanup = null;
+        this.wrapTimer = 0;
+        this.snapshot = this.buildSnapshot();
+        this.onKeyDown = this.onKeyDown.bind(this);
+        this.subscribe = this.subscribe.bind(this);
+        this.getSnapshot = this.getSnapshot.bind(this);
+      }
+
+      buildSnapshot() {
+        return {
+          open: this.open,
+          query: this.query,
+          composing: this.composing,
+          matchCase: this.matchCase,
+          highlightAll: this.highlightAll,
+          ranges: this.ranges,
+          activeIndex: this.activeIndex,
+          truncated: this.truncated,
+          wrapNotice: this.wrapNotice,
+          wrapRevision: this.wrapRevision,
+          pulseHighlight: this.pulseHighlight,
+          pulse: this.pulse,
+        };
+      }
+
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      }
+
+      getSnapshot() {
+        return this.snapshot;
+      }
+
+      setInput(input) {
+        this.input = input;
+      }
+
+      attach() {
+        this.destroyed = false;
+        if (!this.keydownAttached && typeof window !== 'undefined') {
+          window.addEventListener('keydown', this.onKeyDown, true);
+          this.keydownAttached = true;
+        }
+        if (this.open) {
+          this.attachGestures();
+          this.syncSearch();
+        } else {
+          this.emit();
+        }
+      }
+
+      destroy() {
+        this.destroyed = true;
+        if (this.keydownAttached) {
+          window.removeEventListener('keydown', this.onKeyDown, true);
+          this.keydownAttached = false;
+        }
+        this.detachGestures();
+        this.disposeSearch();
+        this.clearWrapNotice();
+        this.clearPulse();
+        this.input = null;
+        this.previousFocus = null;
+        clearHighlights();
+      }
+
+      emit() {
+        if (this.destroyed) return;
+        this.snapshot = this.buildSnapshot();
+        this.updateHighlights();
+        for (const listener of [...this.listeners]) listener();
+      }
+
+      updateHighlights() {
+        if (!this.open || this.composing || !this.query.trim()) {
+          clearHighlights();
+          return;
+        }
+        applyAllHighlight(this.ranges, this.highlightAll);
+        applyActiveHighlight(this.ranges, this.activeIndex, this.pulseHighlight);
+      }
+
+      resetScrollIntent() {
+        this.viewportDirty = false;
+        this.userScrollUntil = 0;
+        this.suppressScrollUntil = 0;
+      }
+
+      openBar() {
+        const wasOpen = this.open;
+        if (!wasOpen) this.previousFocus = document.activeElement;
+        this.resetScrollIntent();
+        this.open = true;
+        this.attachGestures();
+        if (wasOpen) this.scheduleFocus();
+        else requestAnimationFrame(() => this.scheduleFocus());
+        this.syncSearch();
+      }
+
+      close() {
+        if (!this.open) return;
+        this.clearWrapNotice();
+        this.clearPulse();
+        this.open = false;
+        this.composing = false;
+        this.resetScrollIntent();
+        this.detachGestures();
+        this.disposeSearch();
+        this.searchKey = '';
+        this.ranges = [];
+        this.activeIndex = 0;
+        this.truncated = false;
+        const previous = this.previousFocus;
+        this.previousFocus = null;
+        this.emit();
+        if (previous && previous.isConnected && typeof previous.focus === 'function') {
+          requestAnimationFrame(() => {
+            if (previous.isConnected) previous.focus();
+          });
+        }
+      }
+
+      setQuery(value) {
+        if (this.query === value) return;
+        this.query = value;
+        this.clearWrapNotice();
+        this.syncSearch();
+      }
+
+      startComposition() {
+        if (this.composing) return;
+        this.composing = true;
+        this.clearWrapNotice();
+        this.syncSearch();
+      }
+
+      endComposition(value) {
+        this.composing = false;
+        this.query = value;
+        this.clearWrapNotice();
+        this.syncSearch();
+      }
+
+      setMatchCase(value) {
+        if (this.matchCase === value) return;
+        this.matchCase = value;
+        this.clearWrapNotice();
+        this.syncSearch();
+      }
+
+      setHighlightAll(value) {
+        if (this.highlightAll === value) return;
+        this.highlightAll = value;
+        this.emit();
+      }
+
+      scheduleFocus(attempt = 0) {
+        if (!this.open) return;
+        const input = this.input;
+        if (input && input.isConnected) {
+          input.focus();
+          input.select();
+          return;
+        }
+        if (attempt < 6) requestAnimationFrame(() => this.scheduleFocus(attempt + 1));
+      }
+
+      searchKeyValue() {
+        return `${this.open ? 1 : 0}|${this.composing ? 1 : 0}|${this.matchCase ? 1 : 0}|${this.query}`;
+      }
+
+      disposeSearch() {
+        const runtime = this.searchRuntime;
+        this.searchRuntime = null;
+        if (runtime) runtime.dispose();
+      }
+
+      syncSearch() {
+        const key = this.searchKeyValue();
+        if (this.searchRuntime && this.searchKey === key) return;
+        this.disposeSearch();
+        this.searchKey = key;
+        const searchable = this.open && !this.composing && !!this.query.trim();
+        if (!searchable) {
+          this.ranges = [];
+          this.activeIndex = 0;
+          this.truncated = false;
+          this.clearPulse();
+          this.emit();
+          return;
+        }
+        this.startSearchRuntime();
+      }
+
+      refreshRanges(root) {
+        const previousActive = this.ranges[this.activeIndex];
+        const result = findRanges(root, this.query, this.matchCase);
+        const mapped = indexOfRange(result.ranges, previousActive);
+        this.ranges = result.ranges;
+        this.truncated = result.truncated;
+        return { ranges: result.ranges, truncated: result.truncated, mapped };
+      }
+
+      startSearchRuntime() {
+        const runtime = { disposed: false, attached: false, dispose: () => {} };
+        this.searchRuntime = runtime;
+        let timer;
+        let pendingSince = 0;
+        let observer;
+        let retryTimer;
+        let attempts = 0;
+
+        const scan = (reset) => {
+          if (runtime.disposed) return;
+          const root = sessionRoot(this.sessionId);
+          if (!root) return;
+          const { ranges, truncated, mapped } = this.refreshRanges(root);
+          if (reset) {
+            const anchor = findAnchorIndex(ranges, root);
+            this.activeIndex = anchor;
+            this.viewportDirty = false;
+            if (ranges.length > 0) {
+              this.startPulse();
+            } else {
+              this.clearPulse();
+            }
+            const anchorRange = ranges[anchor];
+            if (anchorRange && !truncated && !isRangeVisible(anchorRange, root)) {
+              this.suppressScrollUntil = performance.now() + SCROLL_SUPPRESS_MS;
+              this.userScrollUntil = 0;
+              scrollToRange(anchorRange, root);
+            }
+          } else {
+            let nextActive;
+            if (ranges.length === 0) nextActive = 0;
+            else if (mapped >= 0) nextActive = mapped;
+            else nextActive = Math.min(this.activeIndex, ranges.length - 1);
+            this.activeIndex = Math.max(0, nextActive);
+          }
+          this.emit();
+        };
+
+        // Debounce rescans, with a maximum wait during streaming.
+        const schedule = () => {
+          if (runtime.disposed) return;
+          const now = performance.now();
+          if (pendingSince === 0) pendingSince = now;
+          clearTimeout(timer);
+          const remaining = Math.max(0, SCAN_MAX_WAIT_MS - (now - pendingSince));
+          timer = setTimeout(
+            () => {
+              timer = undefined;
+              pendingSince = 0;
+              scan(false);
+            },
+            Math.min(SCAN_DEBOUNCE_MS, remaining),
+          );
+        };
+
+        const observe = (root) => {
+          observer = new MutationObserver(() => schedule());
+          observer.observe(root, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['class', 'style', 'open', 'hidden', 'aria-hidden'],
+          });
+        };
+
+        const attach = () => {
+          if (runtime.disposed) return;
+          const root = sessionRoot(this.sessionId);
+          if (root) {
+            runtime.attached = true;
+            scan(true);
+            observe(root);
+            return;
+          }
+          attempts += 1;
+          if (attempts < SEARCH_RETRY_LIMIT) retryTimer = setTimeout(attach, SEARCH_RETRY_MS);
+        };
+
+        runtime.dispose = () => {
+          if (runtime.disposed) return;
+          runtime.disposed = true;
+          clearTimeout(timer);
+          clearTimeout(retryTimer);
+          if (observer) observer.disconnect();
+          if (this.searchRuntime === runtime) this.searchRuntime = null;
+        };
+
+        attach();
+        if (!runtime.attached && this.searchRuntime === runtime) this.emit();
+      }
+
+      navigate(delta) {
+        if (!this.open) return;
+        const root = sessionRoot(this.sessionId);
+        let list = this.ranges;
+        let current = this.activeIndex;
+
+        // Always rescan first: streaming can replace text nodes between presses.
+        if (root && this.query.trim()) {
+          const refreshed = this.refreshRanges(root);
+          list = refreshed.ranges;
+          current =
+            refreshed.mapped >= 0
+              ? refreshed.mapped
+              : Math.min(current, Math.max(0, list.length - 1));
+        }
+        if (list.length === 0) {
+          this.activeIndex = 0;
+          this.clearPulse();
+          this.emit();
+          return;
+        }
+
+        // If the active match scrolled away, start from the visible anchor.
+        let jumped = false;
+        if (this.viewportDirty) {
+          this.viewportDirty = false;
+          if (root) {
+            const activeRange = list[current];
+            const activeVisible = activeRange ? isRangeVisible(activeRange, root) : false;
+            if (!activeVisible) {
+              const anchor = findAnchorIndex(list, root, delta);
+              const anchorRange = list[anchor];
+              const anchorVisible = anchorRange ? isRangeVisible(anchorRange, root) : false;
+              current = anchor;
+              jumped = !anchorVisible;
+            }
+          }
+        }
+
+        const last = list.length - 1;
+        const capped = this.truncated;
+        const wrapped =
+          !jumped &&
+          !capped &&
+          list.length > 1 &&
+          ((delta > 0 && current === last) || (delta < 0 && current === 0));
+        const next = jumped
+          ? current
+          : capped
+            ? Math.min(last, Math.max(0, current + delta))
+            : (current + delta + list.length) % list.length;
+        if (capped && !jumped && next === current) {
+          this.activeIndex = current;
+          this.emit();
+          return;
+        }
+        if (wrapped) this.showWrapNotice(delta > 0 ? 'first' : 'last');
+        this.activeIndex = next;
+        this.startPulse();
+        this.emit();
+
+        const target = list[next];
+        if (root && target) {
+          if (!isRangeVisible(target, root)) {
+            this.suppressScrollUntil = performance.now() + SCROLL_SUPPRESS_MS;
+            this.userScrollUntil = 0;
+          }
+          scrollToRange(target, root);
+        }
+      }
+
+      showWrapNotice(kind) {
+        if (this.wrapTimer !== 0) clearTimeout(this.wrapTimer);
+        this.wrapNotice = kind;
+        this.wrapRevision += 1;
+        this.wrapTimer = window.setTimeout(() => {
+          this.wrapTimer = 0;
+          this.wrapNotice = null;
+          this.emit();
+        }, WRAP_TOAST_MS);
+      }
+
+      clearWrapNotice() {
+        if (this.wrapTimer !== 0) {
+          clearTimeout(this.wrapTimer);
+          this.wrapTimer = 0;
+        }
+        this.wrapNotice = null;
+      }
+
+      startPulse() {
+        this.pulseHighlight = true;
+        this.pulseTick += 1;
+        const tick = this.pulseTick;
+        if (this.pulseCleanup) {
+          this.pulseCleanup();
+          this.pulseCleanup = null;
+        }
+        let frame = 0;
+        let disposed = false;
+        const started = performance.now();
+        this.pulseCleanup = () => {
+          disposed = true;
+          cancelAnimationFrame(frame);
+        };
+        const step = () => {
+          if (disposed || this.destroyed) return;
+          const range = this.ranges[this.activeIndex];
+          const root = sessionRoot(this.sessionId);
+          const rects = range && root ? visibleRangeLineRects(range, root) : [];
+          const current = this.pulse;
+          if (rects.length === 0) {
+            if (current !== null) {
+              this.pulse = null;
+              this.emit();
+            }
+          } else if (!current || current.key !== tick || !sameRects(current.rects, rects)) {
+            this.pulse = { key: tick, rects };
+            this.emit();
+          }
+          if (performance.now() - started < PULSE_MS) {
+            frame = requestAnimationFrame(step);
+            return;
+          }
+          if (this.pulseCleanup) {
+            this.pulseCleanup = null;
+            this.pulseHighlight = false;
+            this.pulse = null;
+            this.emit();
+          }
+        };
+        step();
+      }
+
+      clearPulse() {
+        if (this.pulseCleanup) {
+          this.pulseCleanup();
+          this.pulseCleanup = null;
+        }
+        this.pulseHighlight = false;
+        this.pulse = null;
+      }
+
+      attachGestures() {
+        if (this.gestureCleanup || typeof document === 'undefined') return;
+        let pointerDown = false;
+        const onGesture = (event) => {
+          const target = event.target;
+          if (!(target instanceof Node)) return;
+          const root = sessionRoot(this.sessionId);
+          if (!root || !root.contains(target)) return;
+          const element = target instanceof Element ? target : target.parentElement;
+          if (element && element.closest('nav button, nav a, nav [role="button"]') !== null) {
+            // Turn-rail activation is a reader jump, not an automatic scroll.
+            if (event.type === 'pointerdown' || event.type === 'keydown') {
+              this.userScrollUntil = performance.now() + USER_SCROLL_WINDOW_MS;
+            }
+            return;
+          }
+          if (element && element.closest(CHROME_SELECTOR) !== null) return;
+          if (event.type === 'keydown') {
+            if (!SCROLL_KEYS.has(event.key)) return;
+            if (event.altKey || event.metaKey || event.ctrlKey) return;
+            if (element && element.closest(EDITABLE_SELECTOR) !== null) return;
+          } else if (
+            event.type === 'pointerdown' &&
+            target instanceof Element &&
+            target.closest('[data-conversation-region="composer"], [data-composer-seat]') !== null
+          ) {
+            return;
+          }
+          if (event.type === 'pointerdown') pointerDown = true;
+          this.userScrollUntil = performance.now() + USER_SCROLL_WINDOW_MS;
+        };
+        const endPointer = () => {
+          pointerDown = false;
+        };
+        const onScroll = (event) => {
+          if (performance.now() < this.suppressScrollUntil) return;
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) return;
+          const root = sessionRoot(this.sessionId);
+          if (!root || !root.contains(target)) return;
+          if (
+            target.closest(
+              '[data-conversation-region="composer"], [data-composer-seat], ' + CHROME_SELECTOR,
+            ) !== null
+          ) {
+            return;
+          }
+          if (!pointerDown && performance.now() > this.userScrollUntil) return;
+          this.viewportDirty = true;
+        };
+        const gestureTypes = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'];
+        document.addEventListener('scroll', onScroll, true);
+        document.addEventListener('pointerup', endPointer, true);
+        document.addEventListener('pointercancel', endPointer, true);
+        for (const type of gestureTypes) {
+          document.addEventListener(
+            type,
+            onGesture,
+            type === 'keydown' ? true : { capture: true, passive: true },
+          );
+        }
+        this.gestureCleanup = () => {
+          document.removeEventListener('scroll', onScroll, true);
+          document.removeEventListener('pointerup', endPointer, true);
+          document.removeEventListener('pointercancel', endPointer, true);
+          for (const type of gestureTypes) {
+            document.removeEventListener(type, onGesture, true);
+          }
+        };
+      }
+
+      detachGestures() {
+        if (!this.gestureCleanup) return;
+        this.gestureCleanup();
+        this.gestureCleanup = null;
+      }
+
+      onKeyDown(event) {
+        if (event.isComposing || this.composing) return;
+        const primary =
+          !event.altKey &&
+          (IS_APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+        const key = (event.key || '').toLowerCase();
+        if (!primary) {
+          if (
+            this.open &&
+            event.key === 'Escape' &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !event.shiftKey &&
+            shouldCloseFindOnEscape(this.sessionId, event.target)
+          ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            this.close();
+          }
+          return;
+        }
+        if (!event.shiftKey && (key === 'f' || event.code === 'KeyF')) {
+          if (!shouldHandleFindShortcut(this.sessionId, this.open)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.openBar();
+          return;
+        }
+        if (this.open && (key === 'g' || event.code === 'KeyG')) {
+          if (!inSessionScope(this.sessionId, event.target)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.navigate(event.shiftKey ? -1 : 1);
+        }
+      }
+    }
+
     function createFindAction(ctx) {
       return function FindAction({ sessionId }) {
         const t = useLocale(ctx);
-        const [open, setOpen] = React.useState(false);
-        const [query, setQuery] = React.useState('');
-        const [composing, setComposing] = React.useState(false);
-        const [matchCase, setMatchCase] = React.useState(false);
-        const [highlightAll, setHighlightAll] = React.useState(true);
-        const [ranges, setRanges] = React.useState([]);
-        const [activeIndex, setActiveIndex] = React.useState(0);
-        const [truncated, setTruncated] = React.useState(false);
-        const [wrapNotice, setWrapNotice] = React.useState(null);
-        const [wrapRevision, setWrapRevision] = React.useState(0);
+        const session = React.useMemo(() => new FindSession(sessionId), [sessionId]);
+        const snapshot = React.useSyncExternalStore(
+          session.subscribe,
+          session.getSnapshot,
+          session.getSnapshot,
+        );
+        const position = useBarPosition(snapshot.open, sessionId);
         const [toastPosition, setToastPosition] = React.useState(null);
-        const [pulse, setPulse] = React.useState(null);
-        const [pulseTick, setPulseTick] = React.useState(0);
-        const [pulseHighlight, setPulseHighlight] = React.useState(false);
 
-        const inputRef = React.useRef(null);
-        const previousFocusRef = React.useRef(null);
-        const composingRef = React.useRef(false);
-        const viewportDirtyRef = React.useRef(false);
-        const userScrollUntilRef = React.useRef(0);
-        const suppressScrollUntilRef = React.useRef(0);
-        const wrapTimerRef = React.useRef(0);
-        const rangesRef = React.useRef(ranges);
-        const activeRef = React.useRef(activeIndex);
-        const truncatedRef = React.useRef(truncated);
-        const openRef = React.useRef(open);
-        const queryRef = React.useRef(query);
-        const matchCaseRef = React.useRef(matchCase);
-        rangesRef.current = ranges;
-        activeRef.current = activeIndex;
-        truncatedRef.current = truncated;
-        openRef.current = open;
-        composingRef.current = composing;
-        queryRef.current = query;
-        matchCaseRef.current = matchCase;
-
-        const position = useBarPosition(open, sessionId);
-
-        const clearPulse = React.useCallback(() => {
-          setPulse(null);
-          setPulseHighlight(false);
-        }, []);
-
-        // Rescan and map the active match to its new index.
-        const refreshRanges = React.useCallback((root) => {
-          const previousActive = rangesRef.current[activeRef.current];
-          const result = findRanges(root, queryRef.current, matchCaseRef.current);
-          const mapped = indexOfRange(result.ranges, previousActive);
-          rangesRef.current = result.ranges;
-          truncatedRef.current = result.truncated;
-          setRanges(result.ranges);
-          setTruncated(result.truncated);
-          return { ranges: result.ranges, truncated: result.truncated, mapped };
-        }, []);
+        React.useEffect(() => {
+          session.attach();
+          return () => session.destroy();
+        }, [session]);
 
         React.useLayoutEffect(() => {
-          if (!wrapNotice) {
+          if (!snapshot.wrapNotice) {
             setToastPosition(null);
             return undefined;
           }
@@ -1257,430 +1814,21 @@ window.__ModuleLoader__.load({
             window.removeEventListener('resize', update);
             if (observer) observer.disconnect();
           };
-        }, [wrapNotice, wrapRevision, sessionId]);
+        }, [snapshot.wrapNotice, snapshot.wrapRevision, sessionId]);
 
-        React.useEffect(() => {
-          if (!open) {
-            setRanges([]);
-            setActiveIndex(0);
-            setTruncated(false);
-            return undefined;
-          }
-          if (composing || composingRef.current) {
-            clearHighlights();
-            clearPulse();
-            setRanges([]);
-            setActiveIndex(0);
-            setTruncated(false);
-            return undefined;
-          }
-          if (!query || !query.trim()) {
-            setRanges([]);
-            setActiveIndex(0);
-            setTruncated(false);
-            return undefined;
-          }
-
-          let disposed = false;
-          let timer;
-          let pendingSince = 0;
-          let observer;
-          let retryTimer;
-          let attempts = 0;
-
-          const scan = (reset) => {
-            if (disposed) return;
-            const root = sessionRoot(sessionId);
-            if (!root) return;
-            const { ranges: nextRanges, truncated: nextTruncated, mapped } = refreshRanges(root);
-            if (reset) {
-              const anchor = findAnchorIndex(nextRanges, root);
-              activeRef.current = anchor;
-              setActiveIndex(anchor);
-              viewportDirtyRef.current = false;
-              if (nextRanges.length > 0) {
-                setPulseHighlight(true);
-                setPulseTick((tick) => tick + 1);
-              } else {
-                clearPulse();
-              }
-              const anchorRange = nextRanges[anchor];
-              if (anchorRange && !nextTruncated && !isRangeVisible(anchorRange, root)) {
-                suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
-                userScrollUntilRef.current = 0;
-                scrollToRange(anchorRange, root);
-              }
-              return;
-            }
-            let nextActive;
-            if (nextRanges.length === 0) nextActive = 0;
-            else if (mapped >= 0) nextActive = mapped;
-            else nextActive = Math.min(activeRef.current, nextRanges.length - 1);
-            nextActive = Math.max(0, nextActive);
-            activeRef.current = nextActive;
-            setActiveIndex(nextActive);
-          };
-
-          // Debounce rescans, with a maximum wait during streaming.
-          const schedule = () => {
-            const now = performance.now();
-            if (pendingSince === 0) pendingSince = now;
-            clearTimeout(timer);
-            const remaining = Math.max(0, SCAN_MAX_WAIT_MS - (now - pendingSince));
-            timer = setTimeout(
-              () => {
-                timer = undefined;
-                pendingSince = 0;
-                scan(false);
-              },
-              Math.min(SCAN_DEBOUNCE_MS, remaining),
-            );
-          };
-
-          const observe = (root) => {
-            observer = new MutationObserver(() => schedule());
-            observer.observe(root, {
-              subtree: true,
-              childList: true,
-              characterData: true,
-              attributes: true,
-              attributeFilter: ['class', 'style', 'open', 'hidden', 'aria-hidden'],
-            });
-          };
-
-          const attach = () => {
-            if (disposed) return;
-            const root = sessionRoot(sessionId);
-            if (root) {
-              scan(true);
-              observe(root);
-              return;
-            }
-            attempts += 1;
-            if (attempts < SEARCH_RETRY_LIMIT) retryTimer = setTimeout(attach, SEARCH_RETRY_MS);
-          };
-
-          attach();
-          return () => {
-            disposed = true;
-            clearTimeout(timer);
-            clearTimeout(retryTimer);
-            if (observer) observer.disconnect();
-          };
-        }, [open, composing, query, matchCase, sessionId, clearPulse, refreshRanges]);
-
-        // Re-anchor only on reader scrolling; ignore app/programmatic scrolls.
-        React.useEffect(() => {
-          if (!open) {
-            viewportDirtyRef.current = false;
-            userScrollUntilRef.current = 0;
-            return undefined;
-          }
-          let pointerDown = false;
-          const onGesture = (event) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            const root = sessionRoot(sessionId);
-            if (!root || !root.contains(target)) return;
-            const element = target instanceof Element ? target : target.parentElement;
-            if (element && element.closest('nav button, nav a, nav [role="button"]') !== null) {
-              // Turn-rail activation is a reader jump, not an automatic scroll.
-              if (event.type === 'pointerdown' || event.type === 'keydown') {
-                userScrollUntilRef.current = performance.now() + USER_SCROLL_WINDOW_MS;
-              }
-              return;
-            }
-            if (element && element.closest(CHROME_SELECTOR) !== null) return;
-            if (event.type === 'keydown') {
-              if (!SCROLL_KEYS.has(event.key)) return;
-              if (event.altKey || event.metaKey || event.ctrlKey) return;
-              if (element && element.closest(EDITABLE_SELECTOR) !== null) return;
-            } else if (
-              event.type === 'pointerdown' &&
-              target instanceof Element &&
-              target.closest('[data-conversation-region="composer"], [data-composer-seat]') !== null
-            ) {
-              return;
-            }
-            if (event.type === 'pointerdown') pointerDown = true;
-            userScrollUntilRef.current = performance.now() + USER_SCROLL_WINDOW_MS;
-          };
-          const endPointer = () => {
-            pointerDown = false;
-          };
-          const onScroll = (event) => {
-            if (performance.now() < suppressScrollUntilRef.current) return;
-            const target = event.target;
-            if (!(target instanceof HTMLElement)) return;
-            const root = sessionRoot(sessionId);
-            if (!root || !root.contains(target)) return;
-            if (
-              target.closest(
-                '[data-conversation-region="composer"], [data-composer-seat], ' + CHROME_SELECTOR,
-              ) !== null
-            ) {
-              return;
-            }
-            if (!pointerDown && performance.now() > userScrollUntilRef.current) return;
-            viewportDirtyRef.current = true;
-          };
-          const gestureTypes = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'];
-          document.addEventListener('scroll', onScroll, true);
-          document.addEventListener('pointerup', endPointer, true);
-          document.addEventListener('pointercancel', endPointer, true);
-          for (const type of gestureTypes) {
-            document.addEventListener(
-              type,
-              onGesture,
-              type === 'keydown' ? true : { capture: true, passive: true },
-            );
-          }
-          return () => {
-            document.removeEventListener('scroll', onScroll, true);
-            document.removeEventListener('pointerup', endPointer, true);
-            document.removeEventListener('pointercancel', endPointer, true);
-            for (const type of gestureTypes) {
-              document.removeEventListener(type, onGesture, true);
-            }
-          };
-        }, [open, sessionId]);
-
-        React.useLayoutEffect(() => {
-          if (!open) {
-            clearHighlights();
-            return undefined;
-          }
-          applyAllHighlight(ranges, highlightAll);
-          return undefined;
-        }, [open, ranges, highlightAll]);
-
-        React.useLayoutEffect(() => {
-          if (!open) return undefined;
-          applyActiveHighlight(ranges, activeIndex, pulseHighlight);
-          return undefined;
-        }, [open, ranges, activeIndex, pulseHighlight]);
-
-        React.useEffect(() => () => clearHighlights(), []);
-
-        React.useEffect(() => {
-          if (!open || pulseTick === 0) return undefined;
-          let frame = 0;
-          let disposed = false;
-          const started = performance.now();
-          setPulseHighlight(true);
-          const tick = () => {
-            if (disposed) return;
-            const range = rangesRef.current[activeRef.current];
-            const root = sessionRoot(sessionId);
-            const rects = range && root ? visibleRangeLineRects(range, root) : [];
-            setPulse((current) => {
-              if (rects.length === 0) return null;
-              if (current && current.key === pulseTick && sameRects(current.rects, rects))
-                return current;
-              return { key: pulseTick, rects };
-            });
-            if (performance.now() - started < PULSE_MS) {
-              frame = requestAnimationFrame(tick);
-              return;
-            }
-            setPulseHighlight(false);
-            setPulse(null);
-          };
-          tick();
-          return () => {
-            disposed = true;
-            cancelAnimationFrame(frame);
-          };
-        }, [pulseTick, open, sessionId]);
-
-        const focusInput = React.useCallback((attempt = 0) => {
-          const input = inputRef.current;
-          if (input) {
-            input.focus();
-            input.select();
-            return;
-          }
-          if (attempt < 5) requestAnimationFrame(() => focusInput(attempt + 1));
-        }, []);
-
-        const openBar = React.useCallback(() => {
-          if (!openRef.current) previousFocusRef.current = document.activeElement;
-          viewportDirtyRef.current = false;
-          userScrollUntilRef.current = 0;
-          suppressScrollUntilRef.current = 0;
-          setOpen(true);
-          requestAnimationFrame(() => focusInput());
-        }, [focusInput]);
-
-        const clearWrapNotice = React.useCallback(() => {
-          if (wrapTimerRef.current !== 0) {
-            clearTimeout(wrapTimerRef.current);
-            wrapTimerRef.current = 0;
-          }
-          setWrapNotice(null);
-        }, []);
-
-        const showWrapNotice = React.useCallback((kind) => {
-          if (wrapTimerRef.current !== 0) clearTimeout(wrapTimerRef.current);
-          setWrapNotice(kind);
-          setWrapRevision((revision) => revision + 1);
-          wrapTimerRef.current = window.setTimeout(() => {
-            wrapTimerRef.current = 0;
-            setWrapNotice(null);
-          }, WRAP_TOAST_MS);
-        }, []);
-
-        React.useEffect(
-          () => () => {
-            if (wrapTimerRef.current !== 0) {
-              clearTimeout(wrapTimerRef.current);
-              wrapTimerRef.current = 0;
-            }
-          },
-          [],
-        );
-
-        React.useEffect(
-          () => () => {
-            clearPulse();
-          },
-          [clearPulse],
-        );
-
-        React.useEffect(() => {
-          clearWrapNotice();
-        }, [query, matchCase, clearWrapNotice]);
-
-        const close = React.useCallback(() => {
-          clearWrapNotice();
-          clearPulse();
-          setOpen(false);
-          viewportDirtyRef.current = false;
-          userScrollUntilRef.current = 0;
-          suppressScrollUntilRef.current = 0;
-          setRanges([]);
-          setActiveIndex(0);
-          setTruncated(false);
-          const previous = previousFocusRef.current;
-          previousFocusRef.current = null;
-          requestAnimationFrame(() => {
-            if (previous && previous.isConnected && typeof previous.focus === 'function')
-              previous.focus();
-          });
-        }, [clearWrapNotice, clearPulse]);
-
-        const navigate = React.useCallback(
-          (delta) => {
-            const root = sessionRoot(sessionId);
-            let list = rangesRef.current;
-            let current = activeRef.current;
-
-            // Always rescan first: streaming can replace text nodes between presses.
-            if (root && queryRef.current && queryRef.current.trim()) {
-              const refreshed = refreshRanges(root);
-              list = refreshed.ranges;
-              current =
-                refreshed.mapped >= 0
-                  ? refreshed.mapped
-                  : Math.min(current, Math.max(0, list.length - 1));
-            }
-            if (list.length === 0) {
-              activeRef.current = 0;
-              setActiveIndex(0);
-              clearPulse();
-              return;
-            }
-
-            // If the active match scrolled away, start from the visible anchor.
-            let jumped = false;
-            if (viewportDirtyRef.current) {
-              viewportDirtyRef.current = false;
-              if (root) {
-                const activeRange = list[current];
-                const activeVisible = activeRange ? isRangeVisible(activeRange, root) : false;
-                if (!activeVisible) {
-                  const anchor = findAnchorIndex(list, root, delta);
-                  const anchorRange = list[anchor];
-                  const anchorVisible = anchorRange ? isRangeVisible(anchorRange, root) : false;
-                  current = anchor;
-                  jumped = !anchorVisible;
-                }
-              }
-            }
-
-            const last = list.length - 1;
-            const capped = truncatedRef.current;
-            const wrapped =
-              !jumped &&
-              !capped &&
-              list.length > 1 &&
-              ((delta > 0 && current === last) || (delta < 0 && current === 0));
-            const next = jumped
-              ? current
-              : capped
-                ? Math.min(last, Math.max(0, current + delta))
-                : (current + delta + list.length) % list.length;
-            if (capped && !jumped && next === current) return;
-            if (wrapped) showWrapNotice(delta > 0 ? 'first' : 'last');
-            activeRef.current = next;
-            rangesRef.current = list;
-            setActiveIndex(next);
-            setPulseHighlight(true);
-            setPulseTick((tick) => tick + 1);
-
-            const target = list[next];
-            if (root && target) {
-              if (!isRangeVisible(target, root)) {
-                suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
-                userScrollUntilRef.current = 0;
-              }
-              scrollToRange(target, root);
-            }
-          },
-          [clearPulse, refreshRanges, showWrapNotice, sessionId],
-        );
-
-        React.useEffect(() => {
-          const onKeyDown = (event) => {
-            if (event.isComposing || composingRef.current) return;
-            const primary =
-              !event.altKey &&
-              (IS_APPLE ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
-            const key = (event.key || '').toLowerCase();
-            if (!primary) {
-              if (
-                open &&
-                event.key === 'Escape' &&
-                !event.metaKey &&
-                !event.ctrlKey &&
-                !event.altKey &&
-                !event.shiftKey &&
-                shouldCloseFindOnEscape(sessionId, event.target)
-              ) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                close();
-              }
-              return;
-            }
-            if (!event.shiftKey && (key === 'f' || event.code === 'KeyF')) {
-              if (!shouldHandleFindShortcut(sessionId, open)) return;
-              event.preventDefault();
-              event.stopImmediatePropagation();
-              openBar();
-              return;
-            }
-            if (open && (key === 'g' || event.code === 'KeyG')) {
-              if (!inSessionScope(sessionId, event.target)) return;
-              event.preventDefault();
-              event.stopImmediatePropagation();
-              navigate(event.shiftKey ? -1 : 1);
-            }
-          };
-          window.addEventListener('keydown', onKeyDown, true);
-          return () => window.removeEventListener('keydown', onKeyDown, true);
-        }, [open, openBar, close, navigate]);
-
+        const {
+          open,
+          query,
+          composing,
+          matchCase,
+          highlightAll,
+          ranges,
+          activeIndex,
+          truncated,
+          wrapNotice,
+          wrapRevision,
+          pulse,
+        } = snapshot;
         const matches = ranges.length;
         const current = matches === 0 ? 0 : activeIndex + 1;
         const total = truncated ? `${matches}+` : matches;
@@ -1695,7 +1843,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('search.open'),
             'aria-expanded': open,
             'data-window-drag-exclude': '',
-            onClick: () => (open ? close() : openBar()),
+            onClick: () => (open ? session.close() : session.openBar()),
           },
           searchIcon(),
         );
@@ -1718,7 +1866,7 @@ window.__ModuleLoader__.load({
           },
           h('span', { className: 'dsh-fic-leading', 'aria-hidden': true }, searchIcon()),
           h('input', {
-            ref: inputRef,
+            ref: (node) => session.setInput(node),
             className: 'dsh-fic-input',
             type: 'text',
             value: query,
@@ -1726,23 +1874,14 @@ window.__ModuleLoader__.load({
             'aria-label': t('search.label'),
             autoComplete: 'off',
             spellCheck: false,
-            onChange: (event) => setQuery(event.target.value),
-            onCompositionStart: () => {
-              composingRef.current = true;
-              clearHighlights();
-              clearPulse();
-              setComposing(true);
-            },
-            onCompositionEnd: (event) => {
-              composingRef.current = false;
-              setComposing(false);
-              setQuery(event.currentTarget.value);
-            },
+            onChange: (event) => session.setQuery(event.target.value),
+            onCompositionStart: () => session.startComposition(),
+            onCompositionEnd: (event) => session.endComposition(event.currentTarget.value),
             onKeyDown: (event) => {
-              if (event.isComposing || composingRef.current) return;
+              if (event.isComposing || composing) return;
               if (event.key === 'Enter') {
                 event.preventDefault();
-                navigate(event.shiftKey ? -1 : 1);
+                session.navigate(event.shiftKey ? -1 : 1);
               }
             },
           }),
@@ -1769,7 +1908,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('search.previous'),
                 disabled: matches === 0,
                 onMouseDown: keepInputFocus,
-                onClick: () => navigate(-1),
+                onClick: () => session.navigate(-1),
               },
               chevronIcon('up'),
             ),
@@ -1782,7 +1921,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('search.next'),
                 disabled: matches === 0,
                 onMouseDown: keepInputFocus,
-                onClick: () => navigate(1),
+                onClick: () => session.navigate(1),
               },
               chevronIcon('down'),
             ),
@@ -1800,7 +1939,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('search.highlightAll'),
                 title: t('search.highlightAll'),
                 onMouseDown: keepInputFocus,
-                onClick: () => setHighlightAll((value) => !value),
+                onClick: () => session.setHighlightAll(!highlightAll),
               },
               h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),
               t('search.highlightAll'),
@@ -1814,7 +1953,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('search.matchCase'),
                 title: t('search.matchCase'),
                 onMouseDown: keepInputFocus,
-                onClick: () => setMatchCase((value) => !value),
+                onClick: () => session.setMatchCase(!matchCase),
               },
               h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),
               t('search.matchCase'),
@@ -1827,7 +1966,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-fic-icon-button',
               title: t('search.close'),
               'aria-label': t('search.close'),
-              onClick: close,
+              onClick: () => session.close(),
             },
             closeIcon(),
           ),

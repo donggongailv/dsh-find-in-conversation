@@ -122,7 +122,8 @@ npm test
 - 匹配使用 `CSS.highlights` 绘制，不包裹、不改写会话 DOM；全量匹配每次重扫构建一次，当前项/脉冲是独立的 priority-1 叠层。
 - 通过带最大等待时间的防抖 `MutationObserver` 刷新结果；导航前总是先重扫再移动。
 - 可见性、锚定和滚动共用同一套测量；导航按匹配范围本身逐层滚动嵌套滚动容器（过程组、代码块等）。
-- 定时器、观察器、监听器、样式和 locale 注册都由 React/Cordis effect 管理；关闭查找条、HMR 或卸载插件时会清理。
+- 搜索状态集中在纯 JS 的 `FindSession` 控制器中（扫描、导航、高亮、脉冲、循环提示、快捷键、滚动意图）；React 只通过 `useSyncExternalStore` 渲染快照。
+- 定时器、观察器、监听器和样式由控制器或 React/Cordis effect 管理；关闭查找条、HMR 或卸载插件时会清理。
 
 ## 范围与限制
 

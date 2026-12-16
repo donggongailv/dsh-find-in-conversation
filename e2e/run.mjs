@@ -117,6 +117,37 @@ scenario(
 );
 
 scenario(
+  'strict-mode',
+  'Controller lifecycle survives StrictMode remounts and reopening keeps the query',
+  async (page) => {
+    await mount(page, { fixture: 'rows', rowCount: 4, strict: true });
+    let snap = await openSearch(page, 'needle');
+    assertCount(snap, '1 of 4', 'strict open');
+    assert(snap.highlights.all === 4, `strict all highlight count ${snap.highlights.all} != 4`);
+    await pressG(page);
+    snap = await snapshot(page);
+    assertCount(snap, '2 of 4', 'strict next');
+    await page.evaluate(() => window.__E2E__.pressKey('Escape'));
+    await page.evaluate(() =>
+      window.__E2E__.waitFor(() => !document.querySelector('.dsh-fic-bar'), 2500, 'bar closed'),
+    );
+    await page.evaluate(() => window.__E2E__.pressKey('f'));
+    await page.evaluate(() =>
+      window.__E2E__.waitFor(
+        () =>
+          !!document.querySelector('.dsh-fic-input') &&
+          document.activeElement === document.querySelector('.dsh-fic-input'),
+        2500,
+        'strict reopened',
+      ),
+    );
+    snap = await snapshot(page);
+    assertCount(snap, '1 of 4', 'strict reopened');
+    assert(snap.highlights.all === 4, 'reopened highlight count');
+  },
+);
+
+scenario(
   'whitespace',
   'Whitespace-only nodes preserve phrases and do not join words',
   async (page) => {
@@ -244,15 +275,24 @@ scenario(
   'Shortcut and Escape ownership respects overlays, composer, header and other inputs',
   async (page) => {
     await mount(page, { fixture: 'rows', rowCount: 4 });
-    // Cmd/Ctrl+F from a conversation header button opens the bar.
+    // Cmd/Ctrl+F from a conversation header button opens the bar. Mirror DSH's
+    // structure where the header and session root share an ancestor two levels up.
     await page.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      const root = panel.querySelector('.conversation-root');
+      const outer = document.createElement('div');
+      outer.style.display = 'contents';
+      const slot = document.createElement('div');
+      slot.style.display = 'contents';
       const header = document.createElement('header');
       header.setAttribute('data-window-drag', '');
       const button = document.createElement('button');
       button.id = 'header-button';
       button.textContent = 'header action';
       header.appendChild(button);
-      document.querySelector('.panel').prepend(header);
+      outer.append(header, slot);
+      slot.append(root);
+      panel.prepend(outer);
       button.focus();
     });
     await page.evaluate(() => window.__E2E__.pressKey('f'));
