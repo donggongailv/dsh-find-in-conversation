@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-16
+
+### Fixed
+
+- The active-match pulse now follows the current range and ignores clipped
+  content, so it no longer leaves an empty highlight box after layout changes.
+- Search and navigation now respect clipping by nested scroll containers, and
+  navigation scrolls the matched range through those containers instead of
+  centering a tall parent element.
+- `⌘G` / `⇧⌘G` now rescans synchronously when the transcript changed or is
+  streaming, and continuous updates cannot starve the rescan, so navigation no
+  longer advances the counter against stale ranges without scrolling.
+- Matches covered by the find bar or sticky/floating conversation chrome are no
+  longer treated as fully visible; search also excludes the session panel, turn
+  rail, and tooltips.
+- Automatic app scrolling (streaming follow, fold compensation) no longer
+  triggers the viewport re-anchor. After manual scrolling, the next press
+  re-anchors from the visible viewport and still advances one match.
+
 ## [1.1.0] - 2026-12-15
 
 ### Changed
@@ -47,7 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.1
 [1.1.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.0
 [1.0.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.0.1
 [1.0.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.0.0

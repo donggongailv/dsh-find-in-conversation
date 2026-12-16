@@ -40,10 +40,16 @@ requests, and no changes to the conversation text.
   skipped in favor of the next fully visible match.
 - **Page-turn aware.** Matches already on screen reveal with minimal movement.
   A match on another screen is centered so it is easy to spot.
-- **Navigation follows the viewport.** After you scroll manually, the next
-  `⌘G` / `⇧⌘G` re-anchors to the first fully visible match on the current
-  screen instead of continuing from the old active index; later presses move
-  from that anchor.
+- **Navigation follows the viewport.** When manual scrolling moves the active
+  match off screen, the next `⌘G` / `⇧⌘G` starts from the first fully visible
+  match and advances or retreats one; while the active match is still on screen,
+  presses continue from it. Automatic scrolling does not re-anchor.
+- **Reveals what it selects.** Matches hidden behind the find bar, sticky
+  headers, or floating panels are not treated as visible and are scrolled into a
+  readable position. Search covers the transcript only, excluding the composer,
+  session panel, turn rail, tooltips, and the plugin's own UI.
+- **Works while streaming.** `⌘G` / `⇧⌘G` rescans synchronously before moving,
+  and the total refreshes about every 400 ms while updates keep arriving.
 - **Readable highlights.** Every match uses `#FFFB00` with black text. The
   active match starts yellow with a short scaled halo, then settles into
   `#B4D8FD` with black text.
@@ -139,8 +145,11 @@ The plugin is client-only; there is no server-side configuration.
   and plugin UI.
 - Matches are painted with `CSS.highlights`; conversation DOM is never wrapped
   or rewritten.
-- A debounced `MutationObserver` keeps results fresh while a response streams
-  or collapsible content changes.
+- A debounced `MutationObserver` with a maximum wait refreshes results while a
+  response streams or content folds; navigation also rescans first, so stale DOM
+  ranges are never used.
+- Navigation scrolls the matched range itself through nested scroll containers
+  (process groups, code blocks) instead of centering a tall parent element.
 - Timers, observers, listeners, styles, and locale registrations are owned by
   React/Cordis effects so closing the bar, HMR, or uninstalling the plugin
   removes them.
@@ -150,6 +159,10 @@ The plugin is client-only; there is no server-side configuration.
 - Search covers the currently rendered transcript. History that has not been
   loaded, virtualized rows, and collapsed content that is not in the DOM are not
   searchable.
+- On-screen matches use minimal scrolling: when the next match is already fully
+  visible, `⌘G` / `⇧⌘G` moves the highlight and counter without scrolling. While
+  DSH auto-follows a streaming tail, new output can still pull the view back to
+  the bottom.
 - Search is literal text, not a regular expression or fuzzy search.
 - The plugin relies on the browser's CSS Custom Highlight API; a browser without
   it still gets counting and navigation, but not painted highlights.

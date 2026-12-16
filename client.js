@@ -19,16 +19,34 @@ window.__ModuleLoader__.load({
     const PULSE_MS = 500;
     const WRAP_TOAST_MS = 1400;
     const SCAN_DEBOUNCE_MS = 140;
+    const SCAN_MAX_WAIT_MS = 400;
     const SEARCH_RETRY_MS = 100;
     const SEARCH_RETRY_LIMIT = 20;
     const VIEWPORT_MARGIN = 10;
-    const SCROLL_SUPPRESS_MS = 120;
+    const SCROLL_SUPPRESS_MS = 160;
+    const USER_SCROLL_WINDOW_MS = 300;
+    const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
     const WRAP_TOAST_SIZE = 152;
     const TOAST_OFFSET_Y = WRAP_TOAST_SIZE / 2 + 40;
     const TOAST_TOP_INSET = WRAP_TOAST_SIZE / 2 + 12;
     const ALL_HIGHLIGHT = 'dsh-fic-all';
     const ACTIVE_HIGHLIGHT = 'dsh-fic-active';
     const PULSE_HIGHLIGHT = 'dsh-fic-active-pulse';
+    const EXCLUDED_TEXT_SELECTOR = [
+      '[data-conversation-region="composer"]',
+      '[data-composer-seat]',
+      '[data-chat-aside]',
+      '[data-session-panel]',
+      '[data-session-panel-probe]',
+      '[data-text-interaction-surface]',
+      'nav',
+      '[role="tooltip"]',
+      'script',
+      'style',
+      'noscript',
+      '[hidden]',
+      '[aria-hidden="true"]',
+    ].join(', ');
     const IS_APPLE = (() => {
       try {
         return (
@@ -464,11 +482,7 @@ window.__ModuleLoader__.load({
           if (!value || !value.trim()) return NodeFilter.FILTER_REJECT;
           const parent = node.parentElement;
           if (!parent) return NodeFilter.FILTER_REJECT;
-          if (
-            parent.closest(
-              '[data-conversation-region="composer"], script, style, noscript, [hidden], [aria-hidden="true"]',
-            )
-          ) {
+          if (parent.closest(EXCLUDED_TEXT_SELECTOR)) {
             return NodeFilter.FILTER_REJECT;
           }
           if (typeof parent.checkVisibility === 'function') {
@@ -596,6 +610,27 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function rectsOverlap(left, right) {
+      return (
+        !!left &&
+        !!right &&
+        left.left < right.right &&
+        left.right > right.left &&
+        left.top < right.bottom &&
+        left.bottom > right.top
+      );
+    }
+
+    function findBarRect() {
+      if (typeof document === 'undefined') return undefined;
+      for (const bar of document.querySelectorAll('.dsh-fic-bar')) {
+        if (!(bar instanceof HTMLElement)) continue;
+        const rect = bar.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return rect;
+      }
+      return undefined;
+    }
+
     function rangeLineRects(range) {
       if (!range) return [];
       let rects;
@@ -643,16 +678,106 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    function findAnchorIndex(ranges, root) {
+    function sameRects(left, right) {
+      if (left === right) return true;
+      if (left.length !== right.length) return false;
+      for (let index = 0; index < left.length; index += 1) {
+        const a = left[index];
+        const b = right[index];
+        if (a.left !== b.left || a.top !== b.top || a.width !== b.width || a.height !== b.height)
+          return false;
+      }
+      return true;
+    }
+
+    function rectFitsBounds(rect, bounds) {
+      return (
+        !!rect &&
+        !!bounds &&
+        rect.top >= bounds.top &&
+        rect.bottom <= bounds.bottom &&
+        rect.left >= bounds.left &&
+        rect.right <= bounds.right
+      );
+    }
+
+    function rangeVisibleBounds(
+      range,
+      root,
+      viewport = conversationViewport(root),
+      bar = findBarRect(),
+    ) {
+      const start = range && range.startContainer;
+      const element = start && (start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement);
+      if (!element) return undefined;
+      let left = 0;
+      let right = window.innerWidth;
+      let top = viewport.top;
+      let bottom = viewport.bottom;
+      let node = element;
+      while (node && node !== root.parentElement) {
+        if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true')
+          return undefined;
+        const style = getComputedStyle(node);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.contentVisibility === 'hidden'
+        )
+          return undefined;
+        if (
+          style.display !== 'contents' &&
+          (style.overflowX !== 'visible' || style.overflowY !== 'visible')
+        ) {
+          const rect = node.getBoundingClientRect();
+          if (style.overflowX !== 'visible') {
+            left = Math.max(left, rect.left);
+            right = Math.min(right, rect.right);
+          }
+          if (style.overflowY !== 'visible') {
+            top = Math.max(top, rect.top);
+            bottom = Math.min(bottom, rect.bottom);
+          }
+        }
+        node = node.parentElement;
+      }
+      // The find bar can cover a match inside the scrollport.
+      if (rectsOverlap(rangeRect(range), bar)) top = Math.max(top, bar.bottom);
+      if (right <= left || bottom <= top) return undefined;
+      return { left, right, top, bottom };
+    }
+
+    function visibleRangeLineRects(range, root) {
+      if (!range) return [];
+      const bounds = rangeVisibleBounds(range, root);
+      if (!bounds) return [];
+      return rangeLineRects(range).filter(
+        (rect) =>
+          rect.top >= bounds.top &&
+          rect.top + rect.height <= bounds.bottom &&
+          rect.left >= bounds.left &&
+          rect.left + rect.width <= bounds.right,
+      );
+    }
+
+    function findAnchorIndex(ranges, root, direction = 1) {
       if (ranges.length === 0) return 0;
       const viewport = conversationViewport(root);
+      const bar = findBarRect();
       let firstStarting;
       let firstIntersecting;
       let lastAbove;
       for (let index = 0; index < ranges.length; index += 1) {
         const rect = rangeRect(ranges[index]);
         if (!rect || (rect.width === 0 && rect.height === 0)) continue;
-        if (rect.top >= viewport.top && rect.bottom <= viewport.bottom) return index;
+        if (
+          rect.top >= viewport.top &&
+          rect.bottom <= viewport.bottom &&
+          rectFitsBounds(rect, rangeVisibleBounds(ranges[index], root, viewport, bar)) &&
+          !rangeOccluded(ranges[index], root)
+        ) {
+          return index;
+        }
         if (firstStarting === undefined && rect.top >= viewport.top) firstStarting = index;
         if (
           firstIntersecting === undefined &&
@@ -663,6 +788,12 @@ window.__ModuleLoader__.load({
         }
         if (rect.bottom <= viewport.top) lastAbove = index;
       }
+      if (direction < 0) {
+        if (lastAbove !== undefined) return lastAbove;
+        if (firstIntersecting !== undefined) return firstIntersecting;
+        if (firstStarting !== undefined) return firstStarting;
+        return 0;
+      }
       if (firstStarting !== undefined) return firstStarting;
       if (firstIntersecting !== undefined) return firstIntersecting;
       return lastAbove ?? 0;
@@ -672,7 +803,171 @@ window.__ModuleLoader__.load({
       const rect = rangeRect(range);
       if (!rect || (rect.width === 0 && rect.height === 0)) return false;
       const viewport = conversationViewport(root);
-      return rect.top >= viewport.top && rect.bottom <= viewport.bottom;
+      if (!rectFitsBounds(rect, rangeVisibleBounds(range, root, viewport))) return false;
+      return !rangeOccluded(range, root);
+    }
+
+    function sameRangeIdentity(left, right) {
+      return (
+        !!left &&
+        !!right &&
+        left.startContainer === right.startContainer &&
+        left.startOffset === right.startOffset &&
+        left.endContainer === right.endContainer &&
+        left.endOffset === right.endOffset
+      );
+    }
+
+    function indexOfRange(ranges, target) {
+      if (!target) return -1;
+      for (let index = 0; index < ranges.length; index += 1) {
+        if (sameRangeIdentity(ranges[index], target)) return index;
+      }
+      return -1;
+    }
+
+    function rangeMatchesQuery(range, query, matchCase) {
+      if (!range) return true;
+      const container = range.startContainer;
+      if (!container || !container.isConnected) return false;
+      let text;
+      try {
+        text = range.toString();
+      } catch {
+        return false;
+      }
+      if (matchCase) return text === query;
+      return text.toLowerCase() === query.toLowerCase();
+    }
+
+    function rangeElement(range) {
+      const start = range && range.startContainer;
+      return start && (start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement);
+    }
+
+    // A positioned box above the match's own ancestry is an overlay.
+    function pointOccludedByOverlay(hit, element, root) {
+      let node = hit;
+      while (node) {
+        if (node.contains(element)) return false;
+        const style = getComputedStyle(node);
+        if (
+          style.position === 'fixed' ||
+          style.position === 'sticky' ||
+          style.position === 'absolute'
+        ) {
+          return true;
+        }
+        if (node === root.parentElement) break;
+        node = node.parentElement;
+      }
+      return false;
+    }
+
+    // Hit-test each line center against what paints on top of it.
+    function rangeOccluded(range, root) {
+      if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') {
+        return false;
+      }
+      const element = rangeElement(range);
+      if (!element || !element.isConnected) return true;
+      const rects = rangeLineRects(range);
+      for (const rect of rects) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || pointOccludedByOverlay(hit, element, root)) return true;
+      }
+      return false;
+    }
+
+    function overflowScrolls(value) {
+      return value === 'auto' || value === 'scroll' || value === 'overlay';
+    }
+
+    // Scrollable ancestors from the match to the session root, innermost first.
+    function scrollableAncestors(element, root) {
+      const ancestors = [];
+      let node = element;
+      while (node && node !== root.parentElement) {
+        if (node instanceof HTMLElement) {
+          const style = getComputedStyle(node);
+          if (
+            style.display !== 'contents' &&
+            (overflowScrolls(style.overflowX) || overflowScrolls(style.overflowY))
+          ) {
+            ancestors.push(node);
+          }
+        }
+        node = node.parentElement;
+      }
+      return ancestors;
+    }
+
+    // Scroll the range itself through each scrollable ancestor.
+    function scrollRangeIntoView(range, root, mode, force = false) {
+      const container = range && range.startContainer;
+      const element =
+        container &&
+        (container.nodeType === Node.ELEMENT_NODE ? container : container.parentElement);
+      if (!element || !element.isConnected) return;
+      const fallback = () =>
+        element.scrollIntoView({
+          block: mode === 'center' ? 'center' : 'nearest',
+          inline: 'nearest',
+          behavior: 'auto',
+        });
+      if (!root) {
+        fallback();
+        return;
+      }
+      const scrollers = scrollableAncestors(element, root);
+      if (scrollers.length === 0) {
+        fallback();
+        return;
+      }
+
+      const viewport = conversationViewport(root);
+      const bar = findBarRect();
+      const margin = VIEWPORT_MARGIN;
+      for (let index = 0; index < scrollers.length; index += 1) {
+        const scroller = scrollers[index];
+        const outer = index === scrollers.length - 1;
+        const rect = rangeRect(range);
+        if (!rect || (rect.width === 0 && rect.height === 0)) {
+          fallback();
+          return;
+        }
+        const style = getComputedStyle(scroller);
+        const box = scroller.getBoundingClientRect();
+        const scrollableY = overflowScrolls(style.overflowY);
+        const scrollableX = overflowScrolls(style.overflowX);
+        const top = Math.max(box.top + scroller.clientTop, viewport.top);
+        const bottom = Math.min(
+          box.top + scroller.clientTop + scroller.clientHeight,
+          viewport.bottom,
+        );
+        const left = box.left + scroller.clientLeft;
+        const right = left + scroller.clientWidth;
+        if (right <= left || bottom <= top) continue;
+        const topEdge = rectsOverlap(rect, bar) ? Math.max(top, bar.bottom) : top;
+        let dy = 0;
+        const fitsY = rect.top >= topEdge + margin && rect.bottom <= bottom - margin;
+        if (!fitsY || (force && outer)) {
+          if (mode === 'center') dy = rect.top + rect.height / 2 - (topEdge + bottom) / 2;
+          else if (rect.top < topEdge + margin) dy = rect.top - (topEdge + margin);
+          else dy = rect.bottom - (bottom - margin);
+        }
+        let dx = 0;
+        if (!(rect.left >= left && rect.right <= right)) {
+          if (rect.left < left) dx = rect.left - left;
+          else dx = rect.right - right;
+        }
+        if (dy !== 0 && scrollableY) scroller.scrollTop += dy;
+        if (dx !== 0 && scrollableX) scroller.scrollLeft += dx;
+      }
     }
 
     function scrollToRange(range, root) {
@@ -689,46 +984,29 @@ window.__ModuleLoader__.load({
 
       const before = rangeRect(range);
       const viewport = conversationViewport(root);
+      const bounds = rangeVisibleBounds(range, root, viewport);
       const measurable = before && (before.width !== 0 || before.height !== 0);
-      if (measurable) {
-        const fullyVisible = before.top >= viewport.top && before.bottom <= viewport.bottom;
-        if (fullyVisible) return;
-        const intersects = before.bottom > viewport.top && before.top < viewport.bottom;
-        if (!intersects) {
-          // A different screen: center the match instead of only revealing its edge.
-          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
-          const rect = rangeRect(range);
-          if (!rect) return;
-          const nextViewport = conversationViewport(root);
-          const delta = rect.top + rect.height / 2 - (nextViewport.top + nextViewport.bottom) / 2;
-          if (delta === 0) return;
-          const scroller = conversationScroller(root);
-          if (typeof scroller.scrollBy === 'function') {
-            scroller.scrollBy({ top: delta, behavior: 'auto' });
-          } else {
-            scroller.scrollTop += delta;
-          }
-          return;
-        }
+      if (!measurable) {
+        element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+        return;
       }
-
-      // Still on the same screen: reveal the remaining edge with minimal movement.
-      element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
-      if (!measurable) return;
-      const rect = rangeRect(range);
-      if (!rect) return;
-      const nextViewport = conversationViewport(root);
-      const margin = VIEWPORT_MARGIN;
-      let delta = 0;
-      if (rect.top < nextViewport.top + margin) delta = rect.top - (nextViewport.top + margin);
-      else if (rect.bottom > nextViewport.bottom - margin)
-        delta = rect.bottom - (nextViewport.bottom - margin);
-      if (delta === 0) return;
-      const scroller = conversationScroller(root);
-      if (typeof scroller.scrollBy === 'function') {
-        scroller.scrollBy({ top: delta, behavior: 'auto' });
-      } else {
-        scroller.scrollTop += delta;
+      const fits = rectFitsBounds(before, bounds);
+      if (fits && !rangeOccluded(range, root)) return;
+      const intersects =
+        !!bounds &&
+        before.bottom > bounds.top &&
+        before.top < bounds.bottom &&
+        before.right > bounds.left &&
+        before.left < bounds.right;
+      // Off-screen matches center; same-screen matches reveal the clipped edge.
+      if (fits) {
+        scrollRangeIntoView(range, root, 'center', true);
+        return;
+      }
+      scrollRangeIntoView(range, root, intersects ? 'nearest' : 'center');
+      // Center if a minimal reveal ended under a sticky overlay.
+      if (intersects && !isRangeVisible(range, root)) {
+        scrollRangeIntoView(range, root, 'center', true);
       }
     }
 
@@ -832,7 +1110,6 @@ window.__ModuleLoader__.load({
         const [ranges, setRanges] = React.useState([]);
         const [activeIndex, setActiveIndex] = React.useState(0);
         const [truncated, setTruncated] = React.useState(false);
-        const [scrollTick, setScrollTick] = React.useState(0);
         const [wrapNotice, setWrapNotice] = React.useState(null);
         const [wrapRevision, setWrapRevision] = React.useState(0);
         const [toastPosition, setToastPosition] = React.useState(null);
@@ -842,27 +1119,28 @@ window.__ModuleLoader__.load({
 
         const inputRef = React.useRef(null);
         const previousFocusRef = React.useRef(null);
-        const pendingScrollRef = React.useRef(false);
         const composingRef = React.useRef(false);
         const viewportDirtyRef = React.useRef(false);
+        const userScrollUntilRef = React.useRef(0);
+        const scanDirtyRef = React.useRef(false);
         const suppressScrollUntilRef = React.useRef(0);
         const wrapTimerRef = React.useRef(0);
-        const pulseTimerRef = React.useRef(0);
         const rangesRef = React.useRef(ranges);
         const activeRef = React.useRef(activeIndex);
+        const observerRef = React.useRef(null);
         const openRef = React.useRef(open);
+        const queryRef = React.useRef(query);
+        const matchCaseRef = React.useRef(matchCase);
         rangesRef.current = ranges;
         activeRef.current = activeIndex;
         openRef.current = open;
         composingRef.current = composing;
+        queryRef.current = query;
+        matchCaseRef.current = matchCase;
 
         const position = useBarPosition(open, sessionId);
 
         const clearPulse = React.useCallback(() => {
-          if (pulseTimerRef.current !== 0) {
-            clearTimeout(pulseTimerRef.current);
-            pulseTimerRef.current = 0;
-          }
           setPulse(null);
           setPulseHighlight(false);
         }, []);
@@ -908,14 +1186,14 @@ window.__ModuleLoader__.load({
 
         React.useEffect(() => {
           if (!open) {
-            pendingScrollRef.current = false;
+            scanDirtyRef.current = false;
             setRanges([]);
             setActiveIndex(0);
             setTruncated(false);
             return undefined;
           }
           if (composing || composingRef.current) {
-            pendingScrollRef.current = false;
+            scanDirtyRef.current = false;
             clearHighlights();
             clearPulse();
             setRanges([]);
@@ -924,7 +1202,7 @@ window.__ModuleLoader__.load({
             return undefined;
           }
           if (!query || !query.trim()) {
-            pendingScrollRef.current = false;
+            scanDirtyRef.current = false;
             setRanges([]);
             setActiveIndex(0);
             setTruncated(false);
@@ -933,6 +1211,7 @@ window.__ModuleLoader__.load({
 
           let disposed = false;
           let timer;
+          let pendingSince = 0;
           let observer;
           let retryTimer;
           let attempts = 0;
@@ -941,14 +1220,18 @@ window.__ModuleLoader__.load({
             if (disposed) return;
             const root = sessionRoot(sessionId);
             if (!root) return;
+            const previous = rangesRef.current;
+            const previousActive = previous[activeRef.current];
             const result = findRanges(root, query, matchCase);
+            const mappedActive = indexOfRange(result.ranges, previousActive);
+            scanDirtyRef.current = false;
+            rangesRef.current = result.ranges;
             setRanges(result.ranges);
             setTruncated(result.truncated);
             if (reset) {
               const anchor = findAnchorIndex(result.ranges, root);
+              activeRef.current = anchor;
               setActiveIndex(anchor);
-              pendingScrollRef.current =
-                result.ranges.length > 0 && !isRangeVisible(result.ranges[anchor], root);
               viewportDirtyRef.current = false;
               if (result.ranges.length > 0) {
                 setPulseHighlight(true);
@@ -956,18 +1239,45 @@ window.__ModuleLoader__.load({
               } else {
                 clearPulse();
               }
-            } else {
-              setActiveIndex((current) => {
-                return result.ranges.length === 0 ? 0 : Math.min(current, result.ranges.length - 1);
-              });
+              const anchorRange = result.ranges[anchor];
+              if (anchorRange && !isRangeVisible(anchorRange, root)) {
+                suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
+                userScrollUntilRef.current = 0;
+                scrollToRange(anchorRange, root);
+              }
+              return;
             }
+            let nextActive;
+            if (result.ranges.length === 0) nextActive = 0;
+            else if (mappedActive >= 0) nextActive = mappedActive;
+            else nextActive = Math.min(activeRef.current, result.ranges.length - 1);
+            nextActive = Math.max(0, nextActive);
+            activeRef.current = nextActive;
+            setActiveIndex(nextActive);
+          };
+
+          // Debounce rescans, with a maximum wait during streaming.
+          const schedule = () => {
+            const now = performance.now();
+            if (pendingSince === 0) pendingSince = now;
+            clearTimeout(timer);
+            const remaining = Math.max(0, SCAN_MAX_WAIT_MS - (now - pendingSince));
+            timer = setTimeout(
+              () => {
+                timer = undefined;
+                pendingSince = 0;
+                scan(false);
+              },
+              Math.min(SCAN_DEBOUNCE_MS, remaining),
+            );
           };
 
           const observe = (root) => {
             observer = new MutationObserver(() => {
-              clearTimeout(timer);
-              timer = setTimeout(() => scan(false), SCAN_DEBOUNCE_MS);
+              scanDirtyRef.current = true;
+              schedule();
             });
+            observerRef.current = observer;
             observer.observe(root, {
               subtree: true,
               childList: true,
@@ -995,28 +1305,81 @@ window.__ModuleLoader__.load({
             clearTimeout(timer);
             clearTimeout(retryTimer);
             if (observer) observer.disconnect();
+            if (observerRef.current === observer) observerRef.current = null;
           };
         }, [open, composing, query, matchCase, sessionId, clearPulse]);
 
-        // A manual transcript scroll is a new reading position. Re-anchor on the
-        // next navigation; programmatic find scrolling is briefly suppressed.
+        // Re-anchor only on reader scrolling; ignore app/programmatic scrolls.
         React.useEffect(() => {
           if (!open) {
             viewportDirtyRef.current = false;
+            userScrollUntilRef.current = 0;
             return undefined;
           }
+          const nonScrollableTargets =
+            'input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-conversation-region="composer"], [data-composer-seat]';
+          const chromeSelector =
+            '[data-chat-aside], [data-session-panel], [data-session-panel-probe], [data-text-interaction-surface], nav, [role="tooltip"]';
+          let pointerDown = false;
+          const onGesture = (event) => {
+            const target = event.target;
+            if (!(target instanceof Node)) return;
+            const root = sessionRoot(sessionId);
+            if (!root || !root.contains(target)) return;
+            if (target instanceof Element && target.closest(chromeSelector) !== null) return;
+            if (event.type === 'keydown') {
+              if (!SCROLL_KEYS.has(event.key)) return;
+              if (event.altKey || event.metaKey || event.ctrlKey) return;
+              if (target instanceof Element && target.closest(nonScrollableTargets) !== null)
+                return;
+            } else if (
+              event.type === 'pointerdown' &&
+              target instanceof Element &&
+              target.closest('[data-conversation-region="composer"], [data-composer-seat]') !== null
+            ) {
+              return;
+            }
+            if (event.type === 'pointerdown') pointerDown = true;
+            userScrollUntilRef.current = performance.now() + USER_SCROLL_WINDOW_MS;
+          };
+          const endPointer = () => {
+            pointerDown = false;
+          };
           const onScroll = (event) => {
             if (performance.now() < suppressScrollUntilRef.current) return;
             const target = event.target;
-            if (!(target instanceof HTMLElement) || !target.matches('[data-conversation-scroll]')) {
+            if (!(target instanceof HTMLElement)) return;
+            const root = sessionRoot(sessionId);
+            if (!root || !root.contains(target)) return;
+            if (
+              target.closest(
+                '[data-conversation-region="composer"], [data-composer-seat], ' + chromeSelector,
+              ) !== null
+            ) {
               return;
             }
-            const root = target.closest('[data-conversation-session]');
-            if (!root || root.getAttribute('data-conversation-session') !== sessionId) return;
+            if (!pointerDown && performance.now() > userScrollUntilRef.current) return;
             viewportDirtyRef.current = true;
           };
+          const gestureTypes = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'];
           document.addEventListener('scroll', onScroll, true);
-          return () => document.removeEventListener('scroll', onScroll, true);
+          document.addEventListener('pointerup', endPointer, true);
+          document.addEventListener('pointercancel', endPointer, true);
+          for (const type of gestureTypes) {
+            document.addEventListener(
+              type,
+              onGesture,
+              type === 'keydown' ? true : { capture: true, passive: true },
+            );
+          }
+          return () => {
+            document.removeEventListener('scroll', onScroll, true);
+            document.removeEventListener('pointerup', endPointer, true);
+            document.removeEventListener('pointercancel', endPointer, true);
+            for (const type of gestureTypes) {
+              document.removeEventListener(type, onGesture, true);
+            }
+          };
         }, [open, sessionId]);
 
         React.useLayoutEffect(() => {
@@ -1029,39 +1392,35 @@ window.__ModuleLoader__.load({
         }, [open, ranges, activeIndex, highlightAll, pulseHighlight]);
 
         React.useEffect(() => {
-          if (!open || !pendingScrollRef.current) return;
-          pendingScrollRef.current = false;
-          const root = sessionRoot(sessionId);
-          if (root) {
-            const range = ranges[activeIndex];
-            if (range && !isRangeVisible(range, root)) {
-              suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
-            }
-            scrollToRange(range, root);
-          }
-        }, [open, ranges, activeIndex, scrollTick, sessionId]);
-
-        React.useEffect(() => {
-          if (!open || pulseTick === 0) return;
-          const range = ranges[activeIndex];
-          if (!range) {
-            setPulseHighlight(false);
-            return;
-          }
-          const rects = rangeLineRects(range);
-          if (rects.length === 0) {
-            setPulseHighlight(false);
-            return;
-          }
-          setPulse({ key: pulseTick, rects });
+          if (!open || pulseTick === 0) return undefined;
+          let frame = 0;
+          let disposed = false;
+          const started = performance.now();
           setPulseHighlight(true);
-          if (pulseTimerRef.current !== 0) clearTimeout(pulseTimerRef.current);
-          pulseTimerRef.current = window.setTimeout(() => {
-            pulseTimerRef.current = 0;
+          const tick = () => {
+            if (disposed) return;
+            const range = rangesRef.current[activeRef.current];
+            const root = sessionRoot(sessionId);
+            const rects = range && root ? visibleRangeLineRects(range, root) : [];
+            setPulse((current) => {
+              if (rects.length === 0) return null;
+              if (current && current.key === pulseTick && sameRects(current.rects, rects))
+                return current;
+              return { key: pulseTick, rects };
+            });
+            if (performance.now() - started < PULSE_MS) {
+              frame = requestAnimationFrame(tick);
+              return;
+            }
             setPulseHighlight(false);
             setPulse(null);
-          }, PULSE_MS);
-        }, [pulseTick]);
+          };
+          tick();
+          return () => {
+            disposed = true;
+            cancelAnimationFrame(frame);
+          };
+        }, [pulseTick, open, sessionId]);
 
         const focusInput = React.useCallback((attempt = 0) => {
           const input = inputRef.current;
@@ -1076,6 +1435,7 @@ window.__ModuleLoader__.load({
         const openBar = React.useCallback(() => {
           if (!openRef.current) previousFocusRef.current = document.activeElement;
           viewportDirtyRef.current = false;
+          userScrollUntilRef.current = 0;
           suppressScrollUntilRef.current = 0;
           setOpen(true);
           requestAnimationFrame(() => focusInput());
@@ -1124,8 +1484,8 @@ window.__ModuleLoader__.load({
           clearWrapNotice();
           clearPulse();
           setOpen(false);
-          pendingScrollRef.current = false;
           viewportDirtyRef.current = false;
+          userScrollUntilRef.current = 0;
           suppressScrollUntilRef.current = 0;
           setRanges([]);
           setActiveIndex(0);
@@ -1140,21 +1500,56 @@ window.__ModuleLoader__.load({
 
         const navigate = React.useCallback(
           (delta) => {
-            const list = rangesRef.current;
-            if (list.length === 0) return;
-
-            // If the user scrolled after the last selection, start from the
-            // current viewport instead of the stale active index.
+            const root = sessionRoot(sessionId);
+            let list = rangesRef.current;
             let current = activeRef.current;
+            const previousActive = list[current];
+
+            // Refresh before navigating; streaming can make ranges stale.
+            const observer = observerRef.current;
+            if (
+              observer &&
+              typeof observer.takeRecords === 'function' &&
+              observer.takeRecords().length > 0
+            ) {
+              scanDirtyRef.current = true;
+            }
+            const candidate =
+              list.length === 0 ? undefined : list[(current + delta + list.length) % list.length];
+            const stale =
+              scanDirtyRef.current ||
+              !rangeMatchesQuery(previousActive, queryRef.current, matchCaseRef.current) ||
+              !rangeMatchesQuery(candidate, queryRef.current, matchCaseRef.current);
+            if (root && stale && queryRef.current && queryRef.current.trim()) {
+              const result = findRanges(root, queryRef.current, matchCaseRef.current);
+              scanDirtyRef.current = false;
+              const mapped = indexOfRange(result.ranges, previousActive);
+              list = result.ranges;
+              rangesRef.current = list;
+              setRanges(list);
+              setTruncated(result.truncated);
+              current = mapped >= 0 ? mapped : Math.min(current, Math.max(0, list.length - 1));
+            }
+            if (list.length === 0) {
+              activeRef.current = 0;
+              setActiveIndex(0);
+              clearPulse();
+              return;
+            }
+
+            // If the active match scrolled away, start from the visible anchor.
             let jumped = false;
             if (viewportDirtyRef.current) {
               viewportDirtyRef.current = false;
-              const root = sessionRoot(sessionId);
               if (root) {
-                const anchor = findAnchorIndex(list, root);
-                if (anchor !== current) {
+                const activeRange = list[current];
+                const activeVisible = activeRange ? isRangeVisible(activeRange, root) : false;
+                if (!activeVisible) {
+                  const anchor = findAnchorIndex(list, root, delta);
+                  const anchorRange = list[anchor];
+                  const anchorVisible = anchorRange ? isRangeVisible(anchorRange, root) : false;
                   current = anchor;
-                  jumped = true;
+                  jumped = !anchorVisible;
                 }
               }
             }
@@ -1166,13 +1561,22 @@ window.__ModuleLoader__.load({
               ((delta > 0 && current === last) || (delta < 0 && current === 0));
             const next = jumped ? current : (current + delta + list.length) % list.length;
             if (wrapped) showWrapNotice(delta > 0 ? 'first' : 'last');
-            pendingScrollRef.current = true;
+            activeRef.current = next;
+            rangesRef.current = list;
             setActiveIndex(next);
-            setScrollTick((tick) => tick + 1);
             setPulseHighlight(true);
             setPulseTick((tick) => tick + 1);
+
+            const target = list[next];
+            if (root && target) {
+              if (!isRangeVisible(target, root)) {
+                suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
+                userScrollUntilRef.current = 0;
+              }
+              scrollToRange(target, root);
+            }
           },
-          [showWrapNotice, sessionId],
+          [clearPulse, showWrapNotice, sessionId],
         );
 
         React.useEffect(() => {
