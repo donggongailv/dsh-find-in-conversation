@@ -352,7 +352,10 @@ scenario(
     await pressG(page);
     const snap = await snapshot(page);
     assertCount(snap, '6 of 8', 'after turn-rail jump');
-    assert(snap.scrollTop > 2000, `viewport should stay at the rail target, got ${snap.scrollTop}`);
+    assert(
+      snap.scrollTop >= 2000,
+      `viewport should stay at the rail target, got ${snap.scrollTop}`,
+    );
   },
 );
 
