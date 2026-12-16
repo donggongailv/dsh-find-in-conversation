@@ -40,6 +40,10 @@ window.__ModuleLoader__.load({
       'nav',
       '[role="tooltip"]',
     ].join(', ');
+    const EDITABLE_SELECTOR =
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-conversation-region="composer"], [data-composer-seat]';
+    const OVERLAY_SELECTOR =
+      '[role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-shortcut-modal], iframe, .xterm, [inert]';
     const EXCLUDED_TEXT_SELECTOR = [
       '[data-conversation-region="composer"]',
       '[data-composer-seat]',
@@ -443,19 +447,43 @@ window.__ModuleLoader__.load({
       return best !== undefined && best.getAttribute('data-conversation-session') === sessionId;
     }
 
+    function inSessionScope(sessionId, target = document.activeElement) {
+      if (
+        !target ||
+        target === window ||
+        target === document ||
+        target === document.body ||
+        target === document.documentElement
+      ) {
+        return true;
+      }
+      if (!(target instanceof Element)) return false;
+      if (target.closest('.dsh-fic-bar, .dsh-fic-trigger') !== null) return true;
+      if (target.closest(OVERLAY_SELECTOR) !== null) return false;
+      const root = sessionRoot(sessionId);
+      if (!root) return false;
+      if (root.contains(target)) return true;
+      const header = target.closest('header');
+      return !!(header && header.parentElement && header.parentElement.contains(root));
+    }
+
+    function shouldCloseFindOnEscape(sessionId, target = document.activeElement) {
+      if (!(target instanceof Element)) return true;
+      if (target.closest('.dsh-fic-bar, .dsh-fic-trigger') !== null) return true;
+      if (target.closest(EDITABLE_SELECTOR + ', ' + OVERLAY_SELECTOR) !== null) return false;
+      return inSessionScope(sessionId, target);
+    }
+
     function shouldHandleFindShortcut(sessionId, open) {
-      if (open) return true;
       if (typeof document === 'undefined') return false;
+      if (open) return inSessionScope(sessionId);
       const active = document.activeElement;
       if (!active || active === document.body || active === document.documentElement) {
         return isActiveConversation(sessionId);
       }
       if (!(active instanceof Element)) return false;
       if (active.closest('.dsh-fic-trigger') !== null) return true;
-      const focusedRoot = active.closest('[data-conversation-session]');
-      return (
-        focusedRoot !== null && focusedRoot.getAttribute('data-conversation-session') === sessionId
-      );
+      return inSessionScope(sessionId, active);
     }
 
     function nearestBlock(element, root, cache) {
@@ -494,12 +522,13 @@ window.__ModuleLoader__.load({
 
     function findRanges(root, query, matchCase) {
       if (!root || !query || !query.trim()) return { ranges: [], truncated: false };
+      const scope = root.querySelector('[data-chat-flow]') ?? root;
       const segments = [];
       const blockCache = new WeakMap();
       let text = '';
       let lastBlock;
 
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           const value = node.nodeValue;
           if (!value) return NodeFilter.FILTER_REJECT;
@@ -526,7 +555,7 @@ window.__ModuleLoader__.load({
 
       let node;
       while ((node = walker.nextNode())) {
-        const block = nearestBlock(node.parentElement, root, blockCache);
+        const block = nearestBlock(node.parentElement, scope, blockCache);
         if (text.length > 0 && block !== lastBlock) text += '\n';
         const start = text.length;
         text += node.nodeValue;
@@ -570,6 +599,10 @@ window.__ModuleLoader__.load({
     }
 
     // CSS Custom Highlight API: paint matches without touching conversation DOM.
+    function highlightApiReady() {
+      return typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight !== 'undefined';
+    }
+
     function clearHighlights() {
       if (typeof CSS === 'undefined' || !CSS.highlights) return;
       CSS.highlights.delete(ALL_HIGHLIGHT);
@@ -577,32 +610,29 @@ window.__ModuleLoader__.load({
       CSS.highlights.delete(PULSE_HIGHLIGHT);
     }
 
-    function applyHighlights(ranges, activeIndex, highlightAll, pulseActive) {
-      if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') return;
-      clearHighlights();
-      if (ranges.length === 0) return;
+    function applyAllHighlight(ranges, highlightAll) {
+      if (!highlightApiReady()) return;
+      CSS.highlights.delete(ALL_HIGHLIGHT);
+      if (!highlightAll || ranges.length === 0) return;
+      const all = new Highlight();
+      for (const range of ranges) all.add(range);
+      try {
+        all.priority = 0;
+      } catch {}
+      CSS.highlights.set(ALL_HIGHLIGHT, all);
+    }
 
-      if (highlightAll) {
-        const all = new Highlight();
-        for (let index = 0; index < ranges.length; index += 1) {
-          if (index !== activeIndex) all.add(ranges[index]);
-        }
-        if (all.size > 0) {
-          try {
-            all.priority = 0;
-          } catch {}
-          CSS.highlights.set(ALL_HIGHLIGHT, all);
-        }
-      }
-
+    function applyActiveHighlight(ranges, activeIndex, pulseActive) {
+      if (!highlightApiReady()) return;
+      CSS.highlights.delete(ACTIVE_HIGHLIGHT);
+      CSS.highlights.delete(PULSE_HIGHLIGHT);
       const active = ranges[activeIndex];
-      if (active) {
-        const only = new Highlight(active);
-        try {
-          only.priority = 1;
-        } catch {}
-        CSS.highlights.set(pulseActive ? PULSE_HIGHLIGHT : ACTIVE_HIGHLIGHT, only);
-      }
+      if (!active) return;
+      const only = new Highlight(active);
+      try {
+        only.priority = 1;
+      } catch {}
+      CSS.highlights.set(pulseActive ? PULSE_HIGHLIGHT : ACTIVE_HIGHLIGHT, only);
     }
 
     function conversationScroller(root) {
@@ -783,6 +813,30 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function measureRange(range, root, viewport, bar, knownRect) {
+      const rect = knownRect ?? rangeRect(range);
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        return {
+          rect,
+          bounds: undefined,
+          fits: false,
+          intersects: false,
+          occluded: true,
+          visible: false,
+        };
+      }
+      const bounds = rangeVisibleBounds(range, root, viewport, bar);
+      const fits = rectFitsBounds(rect, bounds);
+      const intersects =
+        !!bounds &&
+        rect.bottom > bounds.top &&
+        rect.top < bounds.bottom &&
+        rect.right > bounds.left &&
+        rect.left < bounds.right;
+      const occluded = fits ? rangeOccluded(range, root) : false;
+      return { rect, bounds, fits, intersects, occluded, visible: fits && !occluded };
+    }
+
     function findAnchorIndex(ranges, root, direction = 1) {
       if (ranges.length === 0) return 0;
       const viewport = conversationViewport(root);
@@ -796,8 +850,7 @@ window.__ModuleLoader__.load({
         if (
           rect.top >= viewport.top &&
           rect.bottom <= viewport.bottom &&
-          rectFitsBounds(rect, rangeVisibleBounds(ranges[index], root, viewport, bar)) &&
-          !rangeOccluded(ranges[index], root)
+          measureRange(ranges[index], root, viewport, bar, rect).visible
         ) {
           return index;
         }
@@ -823,11 +876,7 @@ window.__ModuleLoader__.load({
     }
 
     function isRangeVisible(range, root) {
-      const rect = rangeRect(range);
-      if (!rect || (rect.width === 0 && rect.height === 0)) return false;
-      const viewport = conversationViewport(root);
-      if (!rectFitsBounds(rect, rangeVisibleBounds(range, root, viewport))) return false;
-      return !rangeOccluded(range, root);
+      return measureRange(range, root, conversationViewport(root)).visible;
     }
 
     function sameRangeIdentity(left, right) {
@@ -847,20 +896,6 @@ window.__ModuleLoader__.load({
         if (sameRangeIdentity(ranges[index], target)) return index;
       }
       return -1;
-    }
-
-    function rangeMatchesQuery(range, query, matchCase) {
-      if (!range) return true;
-      const container = range.startContainer;
-      if (!container || !container.isConnected) return false;
-      let text;
-      try {
-        text = range.toString();
-      } catch {
-        return false;
-      }
-      if (matchCase) return text === query;
-      return text.toLowerCase() === query.toLowerCase();
     }
 
     function rangeElement(range) {
@@ -887,7 +922,7 @@ window.__ModuleLoader__.load({
       return false;
     }
 
-    // Hit-test each line center against what paints on top of it.
+    // Hit-test the center and edge midpoints of each line against overlays.
     function rangeOccluded(range, root) {
       if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') {
         return false;
@@ -897,11 +932,24 @@ window.__ModuleLoader__.load({
       const rects = rangeLineRects(range);
       for (const rect of rects) {
         if (rect.width <= 0 || rect.height <= 0) continue;
-        const x = rect.left + rect.width / 2;
-        const y = rect.top + rect.height / 2;
-        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || pointOccludedByOverlay(hit, element, root)) return true;
+        const right = rect.left + rect.width;
+        const bottom = rect.top + rect.height;
+        const midX = rect.left + rect.width / 2;
+        const midY = rect.top + rect.height / 2;
+        const insetX = Math.min(2, rect.width / 4);
+        const insetY = Math.min(2, rect.height / 4);
+        const samples = [
+          [midX, midY],
+          [midX, rect.top + insetY],
+          [midX, bottom - insetY],
+          [rect.left + insetX, midY],
+          [right - insetX, midY],
+        ];
+        for (const [x, y] of samples) {
+          if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || pointOccludedByOverlay(hit, element, root)) return true;
+        }
       }
       return false;
     }
@@ -999,40 +1047,28 @@ window.__ModuleLoader__.load({
 
     function scrollToRange(range, root) {
       if (!range) return;
-      const container = range.startContainer;
-      const element =
-        container.nodeType === Node.ELEMENT_NODE ? container : container.parentElement;
+      const element = rangeElement(range);
       if (!element || !element.isConnected) return;
-
       if (!root) {
         element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
         return;
       }
-
       const before = rangeRect(range);
       const viewport = conversationViewport(root);
-      const bounds = rangeVisibleBounds(range, root, viewport);
-      const measurable = before && (before.width !== 0 || before.height !== 0);
-      if (!measurable) {
+      const state = measureRange(range, root, viewport, findBarRect(), before);
+      if (!state.rect || (state.rect.width === 0 && state.rect.height === 0)) {
         element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
         return;
       }
-      const fits = rectFitsBounds(before, bounds);
-      if (fits && !rangeOccluded(range, root)) return;
-      const intersects =
-        !!bounds &&
-        before.bottom > bounds.top &&
-        before.top < bounds.bottom &&
-        before.right > bounds.left &&
-        before.left < bounds.right;
+      if (state.visible) return;
       // Off-screen matches center; same-screen matches reveal the clipped edge.
-      if (fits) {
+      if (state.fits) {
         scrollRangeIntoView(range, root, 'center', true);
         return;
       }
-      scrollRangeIntoView(range, root, intersects ? 'nearest' : 'center');
+      scrollRangeIntoView(range, root, state.intersects ? 'nearest' : 'center');
       // Center if a minimal reveal ended under a sticky overlay.
-      if (intersects && !isRangeVisible(range, root)) {
+      if (state.intersects && !isRangeVisible(range, root)) {
         scrollRangeIntoView(range, root, 'center', true);
       }
     }
@@ -1149,13 +1185,11 @@ window.__ModuleLoader__.load({
         const composingRef = React.useRef(false);
         const viewportDirtyRef = React.useRef(false);
         const userScrollUntilRef = React.useRef(0);
-        const scanDirtyRef = React.useRef(false);
         const suppressScrollUntilRef = React.useRef(0);
         const wrapTimerRef = React.useRef(0);
         const rangesRef = React.useRef(ranges);
         const activeRef = React.useRef(activeIndex);
         const truncatedRef = React.useRef(truncated);
-        const observerRef = React.useRef(null);
         const openRef = React.useRef(open);
         const queryRef = React.useRef(query);
         const matchCaseRef = React.useRef(matchCase);
@@ -1172,6 +1206,18 @@ window.__ModuleLoader__.load({
         const clearPulse = React.useCallback(() => {
           setPulse(null);
           setPulseHighlight(false);
+        }, []);
+
+        // Rescan and map the active match to its new index.
+        const refreshRanges = React.useCallback((root) => {
+          const previousActive = rangesRef.current[activeRef.current];
+          const result = findRanges(root, queryRef.current, matchCaseRef.current);
+          const mapped = indexOfRange(result.ranges, previousActive);
+          rangesRef.current = result.ranges;
+          truncatedRef.current = result.truncated;
+          setRanges(result.ranges);
+          setTruncated(result.truncated);
+          return { ranges: result.ranges, truncated: result.truncated, mapped };
         }, []);
 
         React.useLayoutEffect(() => {
@@ -1215,14 +1261,12 @@ window.__ModuleLoader__.load({
 
         React.useEffect(() => {
           if (!open) {
-            scanDirtyRef.current = false;
             setRanges([]);
             setActiveIndex(0);
             setTruncated(false);
             return undefined;
           }
           if (composing || composingRef.current) {
-            scanDirtyRef.current = false;
             clearHighlights();
             clearPulse();
             setRanges([]);
@@ -1231,7 +1275,6 @@ window.__ModuleLoader__.load({
             return undefined;
           }
           if (!query || !query.trim()) {
-            scanDirtyRef.current = false;
             setRanges([]);
             setActiveIndex(0);
             setTruncated(false);
@@ -1249,28 +1292,20 @@ window.__ModuleLoader__.load({
             if (disposed) return;
             const root = sessionRoot(sessionId);
             if (!root) return;
-            const previous = rangesRef.current;
-            const previousActive = previous[activeRef.current];
-            const result = findRanges(root, query, matchCase);
-            const mappedActive = indexOfRange(result.ranges, previousActive);
-            scanDirtyRef.current = false;
-            rangesRef.current = result.ranges;
-            truncatedRef.current = result.truncated;
-            setRanges(result.ranges);
-            setTruncated(result.truncated);
+            const { ranges: nextRanges, truncated: nextTruncated, mapped } = refreshRanges(root);
             if (reset) {
-              const anchor = findAnchorIndex(result.ranges, root);
+              const anchor = findAnchorIndex(nextRanges, root);
               activeRef.current = anchor;
               setActiveIndex(anchor);
               viewportDirtyRef.current = false;
-              if (result.ranges.length > 0) {
+              if (nextRanges.length > 0) {
                 setPulseHighlight(true);
                 setPulseTick((tick) => tick + 1);
               } else {
                 clearPulse();
               }
-              const anchorRange = result.ranges[anchor];
-              if (anchorRange && !result.truncated && !isRangeVisible(anchorRange, root)) {
+              const anchorRange = nextRanges[anchor];
+              if (anchorRange && !nextTruncated && !isRangeVisible(anchorRange, root)) {
                 suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
                 userScrollUntilRef.current = 0;
                 scrollToRange(anchorRange, root);
@@ -1278,9 +1313,9 @@ window.__ModuleLoader__.load({
               return;
             }
             let nextActive;
-            if (result.ranges.length === 0) nextActive = 0;
-            else if (mappedActive >= 0) nextActive = mappedActive;
-            else nextActive = Math.min(activeRef.current, result.ranges.length - 1);
+            if (nextRanges.length === 0) nextActive = 0;
+            else if (mapped >= 0) nextActive = mapped;
+            else nextActive = Math.min(activeRef.current, nextRanges.length - 1);
             nextActive = Math.max(0, nextActive);
             activeRef.current = nextActive;
             setActiveIndex(nextActive);
@@ -1303,11 +1338,7 @@ window.__ModuleLoader__.load({
           };
 
           const observe = (root) => {
-            observer = new MutationObserver(() => {
-              scanDirtyRef.current = true;
-              schedule();
-            });
-            observerRef.current = observer;
+            observer = new MutationObserver(() => schedule());
             observer.observe(root, {
               subtree: true,
               childList: true,
@@ -1335,9 +1366,8 @@ window.__ModuleLoader__.load({
             clearTimeout(timer);
             clearTimeout(retryTimer);
             if (observer) observer.disconnect();
-            if (observerRef.current === observer) observerRef.current = null;
           };
-        }, [open, composing, query, matchCase, sessionId, clearPulse]);
+        }, [open, composing, query, matchCase, sessionId, clearPulse, refreshRanges]);
 
         // Re-anchor only on reader scrolling; ignore app/programmatic scrolls.
         React.useEffect(() => {
@@ -1346,20 +1376,25 @@ window.__ModuleLoader__.load({
             userScrollUntilRef.current = 0;
             return undefined;
           }
-          const nonScrollableTargets =
-            'input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-conversation-region="composer"], [data-composer-seat]';
           let pointerDown = false;
           const onGesture = (event) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
             const root = sessionRoot(sessionId);
             if (!root || !root.contains(target)) return;
-            if (target instanceof Element && target.closest(CHROME_SELECTOR) !== null) return;
+            const element = target instanceof Element ? target : target.parentElement;
+            if (element && element.closest('nav button, nav a, nav [role="button"]') !== null) {
+              // Turn-rail activation is a reader jump, not an automatic scroll.
+              if (event.type === 'pointerdown' || event.type === 'keydown') {
+                userScrollUntilRef.current = performance.now() + USER_SCROLL_WINDOW_MS;
+              }
+              return;
+            }
+            if (element && element.closest(CHROME_SELECTOR) !== null) return;
             if (event.type === 'keydown') {
               if (!SCROLL_KEYS.has(event.key)) return;
               if (event.altKey || event.metaKey || event.ctrlKey) return;
-              if (target instanceof Element && target.closest(nonScrollableTargets) !== null)
-                return;
+              if (element && element.closest(EDITABLE_SELECTOR) !== null) return;
             } else if (
               event.type === 'pointerdown' &&
               target instanceof Element &&
@@ -1415,9 +1450,17 @@ window.__ModuleLoader__.load({
             clearHighlights();
             return undefined;
           }
-          applyHighlights(ranges, activeIndex, highlightAll, pulseHighlight);
-          return clearHighlights;
-        }, [open, ranges, activeIndex, highlightAll, pulseHighlight]);
+          applyAllHighlight(ranges, highlightAll);
+          return undefined;
+        }, [open, ranges, highlightAll]);
+
+        React.useLayoutEffect(() => {
+          if (!open) return undefined;
+          applyActiveHighlight(ranges, activeIndex, pulseHighlight);
+          return undefined;
+        }, [open, ranges, activeIndex, pulseHighlight]);
+
+        React.useEffect(() => () => clearHighlights(), []);
 
         React.useEffect(() => {
           if (!open || pulseTick === 0) return undefined;
@@ -1531,33 +1574,15 @@ window.__ModuleLoader__.load({
             const root = sessionRoot(sessionId);
             let list = rangesRef.current;
             let current = activeRef.current;
-            const previousActive = list[current];
 
-            // Refresh before navigating; streaming can make ranges stale.
-            const observer = observerRef.current;
-            if (
-              observer &&
-              typeof observer.takeRecords === 'function' &&
-              observer.takeRecords().length > 0
-            ) {
-              scanDirtyRef.current = true;
-            }
-            const candidate =
-              list.length === 0 ? undefined : list[(current + delta + list.length) % list.length];
-            const stale =
-              scanDirtyRef.current ||
-              !rangeMatchesQuery(previousActive, queryRef.current, matchCaseRef.current) ||
-              !rangeMatchesQuery(candidate, queryRef.current, matchCaseRef.current);
-            if (root && stale && queryRef.current && queryRef.current.trim()) {
-              const result = findRanges(root, queryRef.current, matchCaseRef.current);
-              scanDirtyRef.current = false;
-              const mapped = indexOfRange(result.ranges, previousActive);
-              list = result.ranges;
-              rangesRef.current = list;
-              truncatedRef.current = result.truncated;
-              setRanges(list);
-              setTruncated(result.truncated);
-              current = mapped >= 0 ? mapped : Math.min(current, Math.max(0, list.length - 1));
+            // Always rescan first: streaming can replace text nodes between presses.
+            if (root && queryRef.current && queryRef.current.trim()) {
+              const refreshed = refreshRanges(root);
+              list = refreshed.ranges;
+              current =
+                refreshed.mapped >= 0
+                  ? refreshed.mapped
+                  : Math.min(current, Math.max(0, list.length - 1));
             }
             if (list.length === 0) {
               activeRef.current = 0;
@@ -1612,7 +1637,7 @@ window.__ModuleLoader__.load({
               scrollToRange(target, root);
             }
           },
-          [clearPulse, showWrapNotice, sessionId],
+          [clearPulse, refreshRanges, showWrapNotice, sessionId],
         );
 
         React.useEffect(() => {
@@ -1629,7 +1654,8 @@ window.__ModuleLoader__.load({
                 !event.metaKey &&
                 !event.ctrlKey &&
                 !event.altKey &&
-                !event.shiftKey
+                !event.shiftKey &&
+                shouldCloseFindOnEscape(sessionId, event.target)
               ) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
@@ -1645,6 +1671,7 @@ window.__ModuleLoader__.load({
               return;
             }
             if (open && (key === 'g' || event.code === 'KeyG')) {
+              if (!inSessionScope(sessionId, event.target)) return;
               event.preventDefault();
               event.stopImmediatePropagation();
               navigate(event.shiftKey ? -1 : 1);

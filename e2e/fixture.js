@@ -263,6 +263,10 @@
       '<nav>needle_nav</nav>' +
       '<div role="tooltip">needle_tooltip</div>';
     column.appendChild(chrome);
+    const outside = document.createElement('div');
+    outside.className = 'fic-chrome';
+    outside.textContent = 'needle_outside_flow';
+    column.parentElement.appendChild(outside);
     const aside = document.createElement('aside');
     aside.className = 'fic-panel';
     aside.setAttribute('data-chat-aside', '');
@@ -582,6 +586,7 @@
   function pressKey(key, opts = {}) {
     const target = document.activeElement || document.body;
     const apple = isApple();
+    const findKey = key === 'g' || key === 'f';
     const code = { g: 'KeyG', f: 'KeyF', Escape: 'Escape', Enter: 'Enter' }[key] || '';
     const event = new KeyboardEvent('keydown', {
       key,
@@ -589,8 +594,8 @@
       bubbles: true,
       cancelable: true,
       composed: true,
-      metaKey: opts.meta ?? (apple && !opts.ctrl),
-      ctrlKey: opts.ctrl ?? (!apple && opts.meta === undefined),
+      metaKey: opts.meta ?? (findKey && apple && !opts.ctrl),
+      ctrlKey: opts.ctrl ?? (findKey && !apple && opts.meta === undefined),
       shiftKey: !!opts.shift,
       altKey: false,
       repeat: false,

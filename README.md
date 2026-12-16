@@ -65,9 +65,10 @@ requests, and no changes to the conversation text.
 - **IME aware.** While a Chinese/Japanese input-method candidate window is open,
   search is paused and highlights are cleared; the final text is searched after
   the candidate is committed.
-- **Scoped shortcuts.** The find shortcut is only captured when focus is in the
-  conversation, on the find trigger, on the page body, or while the bar is
-  open. Settings, sidebars, and terminals keep their normal keyboard behavior.
+- **Scoped shortcuts.** Find shortcuts are captured only while focus is in the
+  conversation (including its header), the find bar/trigger, or the page body.
+  Settings, sidebars, terminals, dialogs, and menus keep their normal
+  shortcuts; `Esc` in an editor/composer or overlay belongs to that layer.
 - **Localized.** English and Chinese UI copy and plugin metadata.
 
 ## Keyboard shortcuts
@@ -145,17 +146,18 @@ The plugin is client-only; there is no server-side configuration.
 
 - The find bar renders through `conversation.session.header.actions` and uses a
   body portal for its fixed-position UI.
-- Search walks selectable text inside the active
-  `[data-conversation-session]` transcript, excluding the composer, code
-  banners, history controls, toolbars, session panel, turn rail, tooltips,
+- Search walks selectable text inside `[data-chat-flow]` when present (falling
+  back to the active `[data-conversation-session]` root), excluding the composer,
+  code banners, history controls, toolbars, session panel, turn rail, tooltips,
   hidden text, and plugin UI.
 - Matches are painted with `CSS.highlights`; conversation DOM is never wrapped
-  or rewritten.
+  or rewritten. All-match ranges are built once per scan; the active/pulse match
+  is a separate priority-1 overlay.
 - A debounced `MutationObserver` with a maximum wait refreshes results while a
-  response streams or content folds; navigation also rescans first, so stale DOM
-  ranges are never used.
-- Navigation scrolls the matched range itself through nested scroll containers
-  (process groups, code blocks) instead of centering a tall parent element.
+  response streams or content folds; navigation always rescans before moving.
+- Measurement is shared between visibility, anchoring, and reveal; navigation
+  scrolls the matched range itself through nested scroll containers (process
+  groups, code blocks) instead of centering a tall parent element.
 - Timers, observers, listeners, styles, and locale registrations are owned by
   React/Cordis effects so closing the bar, HMR, or uninstalling the plugin
   removes them.
@@ -173,6 +175,8 @@ The plugin is client-only; there is no server-side configuration.
   the bottom.
 - Trajectory and Stats views are searched as rendered; chrome exclusions there
   are best-effort, and virtualized rows outside the DOM are not searchable.
+- The find bar is mounted from the main conversation header, so embedded chat
+  panes (for example subagent sidebars) do not get their own find bar.
 - Search is literal text, not a regular expression or fuzzy search.
 - The plugin relies on the browser's CSS Custom Highlight API; a browser without
   it still gets counting and navigation, but not painted highlights.

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-16
+
+### Fixed
+
+- Partial overlap with a sticky header now counts as occluded, so the match
+  scrolls clear instead of sitting under the header.
+- Shortcuts and Escape respect their owner: `⌘G` / `⇧⌘G` are ignored when focus
+  is outside the conversation/find bar, `Esc` belongs to editors, dialogs and
+  menus, and `⌘F` works from the conversation header.
+- Clicking a turn-rail mark now re-anchors the next navigation from the new
+  viewport instead of treating the jump as an automatic scroll.
+
+### Changed
+
+- Navigation always rescans before moving; the stale-range validation helpers
+  were removed.
+- Match measurement is unified, and highlights are layered: the all-match
+  highlight is built once per scan while the active match is a separate overlay.
+- Search is scoped to `[data-chat-flow]` when present.
+- E2E coverage expanded to 11 scenarios, including partial sticky overlap,
+  shortcut/Escape ownership, and turn-rail jumps.
+
 ## [1.1.2] - 2026-12-16
 
 ### Added
@@ -85,7 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.3
 [1.1.2]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.2
 [1.1.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.1
 [1.1.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.0

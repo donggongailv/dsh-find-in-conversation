@@ -93,9 +93,15 @@ scenario(
     assertCount(snap, '1 of 4', 'open');
     assert(snap.active?.rect?.width > 0, 'active range should have geometry');
     assert(snap.active?.fitsClip && snap.active?.visible, 'first match should be visible');
+    assert(snap.highlights.all === 4, `all-match highlight count ${snap.highlights.all} != 4`);
+    assert(
+      snap.highlights.active + snap.highlights.pulse === 1,
+      'exactly one active/pulse overlay highlight',
+    );
     await pressG(page);
     snap = await snapshot(page);
     assertCount(snap, '2 of 4', 'next');
+    assert(snap.highlights.all === 4, 'active change must not rebuild the all-match highlight');
     await pressG(page);
     snap = await snapshot(page);
     assertCount(snap, '3 of 4', 'next offscreen');
@@ -196,6 +202,161 @@ scenario(
 );
 
 scenario(
+  'inner-sticky-partial',
+  'A match only partly covered by a sticky header still scrolls clear',
+  async (page) => {
+    await mount(page, { fixture: 'nested', innerHeight: 260, innerSticky: true });
+    await openSearch(page, 'needle');
+    await pressG(page);
+    await page.evaluate(() => {
+      const inner = document.querySelector('[data-step-process-body]');
+      const innerTop = inner.getBoundingClientRect().top;
+      const target = window.__E2E__.textRanges('needle')[2];
+      // Target top overlaps the 44px banner by 6px; its center stays below the banner.
+      inner.scrollTop += target.getBoundingClientRect().top - (innerTop + 39);
+    });
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    await pressG(page);
+    const snap = await snapshot(page);
+    assertCount(snap, '3 of 30', 'partial sticky target');
+    assert(snap.active?.fitsClip && snap.active?.visible, 'target should be visible');
+    const state = await page.evaluate(() => {
+      const banner = document.querySelector('.fic-inner-sticky');
+      const highlight =
+        CSS.highlights.get('dsh-fic-active-pulse') || CSS.highlights.get('dsh-fic-active');
+      const range = highlight ? [...highlight][0] : null;
+      if (!banner || !range) return { overlaps: true, hitBanner: true };
+      const b = banner.getBoundingClientRect();
+      const r = range.getBoundingClientRect();
+      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return {
+        overlaps: r.top < b.bottom && r.bottom > b.top,
+        hitBanner: !!(hit && hit.closest('.fic-inner-sticky')),
+      };
+    });
+    assert(!state.overlaps, 'active range still overlaps the inner sticky banner');
+    assert(!state.hitBanner, 'active range center is hit-tested on the inner sticky banner');
+  },
+);
+
+scenario(
+  'shortcuts',
+  'Shortcut and Escape ownership respects overlays, composer, header and other inputs',
+  async (page) => {
+    await mount(page, { fixture: 'rows', rowCount: 4 });
+    // Cmd/Ctrl+F from a conversation header button opens the bar.
+    await page.evaluate(() => {
+      const header = document.createElement('header');
+      header.setAttribute('data-window-drag', '');
+      const button = document.createElement('button');
+      button.id = 'header-button';
+      button.textContent = 'header action';
+      header.appendChild(button);
+      document.querySelector('.panel').prepend(header);
+      button.focus();
+    });
+    await page.evaluate(() => window.__E2E__.pressKey('f'));
+    await page.evaluate(() =>
+      window.__E2E__.waitFor(
+        () =>
+          !!document.querySelector('.dsh-fic-input') &&
+          document.activeElement === document.querySelector('.dsh-fic-input'),
+        2500,
+        'bar opened from header',
+      ),
+    );
+    await search(page, 'needle');
+    let snap = await snapshot(page);
+    assertCount(snap, '1 of 4', 'opened from header');
+
+    // Escape inside the composer belongs to the composer.
+    await page.evaluate(() => {
+      const card = document.querySelector('.composer-card');
+      card.tabIndex = -1;
+      card.focus();
+    });
+    await page.evaluate(() => window.__E2E__.pressKey('Escape'));
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    snap = await snapshot(page);
+    assert(snap.bar, 'Escape in the composer must not close the find bar');
+
+    // Escape inside a modal dialog belongs to the dialog.
+    await page.evaluate(() => {
+      const dialog = document.createElement('div');
+      dialog.id = 'modal';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.tabIndex = -1;
+      dialog.textContent = 'dialog';
+      document.body.appendChild(dialog);
+      dialog.focus();
+    });
+    await page.evaluate(() => window.__E2E__.pressKey('Escape'));
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    snap = await snapshot(page);
+    assert(snap.bar, 'Escape in a dialog must not close the find bar');
+
+    // Cmd/Ctrl+G while focus is in another input leaves the count alone.
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'outside-input';
+      document.body.appendChild(input);
+      input.focus();
+    });
+    await page.evaluate(() => window.__E2E__.pressKey('g'));
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    snap = await snapshot(page);
+    assertCount(snap, '1 of 4', 'Cmd+G outside conversation');
+    // Cmd/Ctrl+F from another input neither closes nor steals focus.
+    await page.evaluate(() => window.__E2E__.pressKey('f'));
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    const activeId = await page.evaluate(() => document.activeElement?.id);
+    assert(activeId === 'outside-input', `focus moved to "${activeId}"`);
+    snap = await snapshot(page);
+    assert(snap.bar, 'find bar should stay open');
+
+    // Escape in the find bar itself closes it.
+    await page.evaluate(() => document.querySelector('.dsh-fic-input').focus());
+    await page.evaluate(() => window.__E2E__.pressKey('Escape'));
+    await page.evaluate(() =>
+      window.__E2E__.waitFor(() => !document.querySelector('.dsh-fic-bar'), 2500, 'bar closed'),
+    );
+    snap = await snapshot(page);
+    assert(snap.bar === null, 'Escape in the find bar should close it');
+  },
+);
+
+scenario(
+  'turn-rail',
+  'Clicking a turn-rail mark re-anchors the next Cmd+G from the new viewport',
+  async (page) => {
+    await mount(page, { fixture: 'rows', rowCount: 8 });
+    await openSearch(page, 'needle');
+    await pressG(page);
+    await page.evaluate(() => {
+      const nav = document.createElement('nav');
+      const button = document.createElement('button');
+      button.id = 'rail-button';
+      button.textContent = 'turn 1';
+      button.style.cssText =
+        'position:fixed;left:10px;top:10px;width:80px;height:24px;z-index:1000';
+      button.addEventListener('click', () => {
+        document.querySelector('[data-conversation-scroll]').scrollTop = 2000;
+      });
+      nav.appendChild(button);
+      window.__E2E__.rootEl().appendChild(nav);
+    });
+    await page.click('#rail-button');
+    await page.evaluate(() => window.__E2E__.waitFrames(2));
+    await page.evaluate(() => window.__E2E__.sleep(60));
+    await pressG(page);
+    const snap = await snapshot(page);
+    assertCount(snap, '6 of 8', 'after turn-rail jump');
+    assert(snap.scrollTop > 2000, `viewport should stay at the rail target, got ${snap.scrollTop}`);
+  },
+);
+
+scenario(
   'stale-streaming',
   'Cmd+G after a synchronous DOM replacement rescans and reveals the target',
   async (page) => {
@@ -205,7 +366,7 @@ scenario(
     await page.evaluate(() => {
       const row = document.querySelector('[data-row-index="2"] .fic-text');
       row.replaceChildren(document.createTextNode('row 2: needle'));
-      // Dispatch in the same task so MutationObserver.takeRecords() handles it.
+      // Dispatch in the same task so navigation rescans before moving.
       window.__E2E__.pressKey('g');
     });
     await page.evaluate(() => window.__E2E__.waitFrames(2));
@@ -248,6 +409,7 @@ scenario(
       'needle_tooltip',
       'needle aside',
       'needle panel',
+      'needle_outside_flow',
     ]) {
       await search(page, query);
       snap = await snapshot(page);
