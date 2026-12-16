@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-16
+
+### Changed
+
+- README is now Chinese-first: `README.md` is the Chinese primary document and
+  the English version moved to `README.en.md`.
+- Rewrote both READMEs to be shorter and easier to scan: plain feature list,
+  install, shortcuts, configuration, limits, and development; detailed
+  implementation notes stay in the code and contributor docs.
+
 ## [1.1.7] - 2026-12-16
 
 ### Changed
@@ -170,7 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.7...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.8
 [1.1.7]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.7
 [1.1.6]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.6
 [1.1.5]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.5

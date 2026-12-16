@@ -1,153 +1,70 @@
 <p align="center">
-  <img src="assets/icon.svg" width="96" height="96" alt="dsh-find-in-conversation icon">
+  <img src="assets/icon.svg" width="96" height="96" alt="会话内查找图标">
 </p>
 
-<h1 align="center">dsh-find-in-conversation</h1>
+<h1 align="center">会话内查找</h1>
 
-<p align="center">
-  A macOS-style find bar for the current DeepSeek Harness conversation.
-</p>
+<p align="center">给 DeepSeek Harness 的当前会话加一个像浏览器一样的查找条。</p>
 
 <p align="center">
   <a href="https://github.com/donggongailv/dsh-find-in-conversation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/donggongailv/dsh-find-in-conversation/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/donggongailv/dsh-find-in-conversation/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <a href="https://www.npmjs.com/package/dsh-find-in-conversation"><img alt="npm" src="https://img.shields.io/npm/v/dsh-find-in-conversation"></a>
-  <a href="https://github.com/donggongailv/dsh-find-in-conversation"><img alt="DeepSeek Harness plugin" src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-4c6ef5"></a>
+  <a href="https://github.com/donggongailv/dsh-find-in-conversation/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
-English | [中文](README.zh.md)
+中文 | [English](README.en.md)
 
-## Why
+![查找条显示 3/4 计数、荧光笔与 Aa 图标开关、悬停提示，以及高亮匹配](assets/screenshot.webp)
 
-DeepSeek Harness keeps long conversations in one scrollable transcript. This
-plugin adds a small, keyboard-first find bar so you can jump through matches
-without losing your place.
+## 这是什么
 
-## Screenshot
+一个纯客户端的小插件：在会话标题栏加一个搜索按钮，按 `⌘F` / `Ctrl+F` 就能查找当前会话里的文字，用黄色标出所有匹配、蓝色标出当前项，并快速跳转。
 
-![Find bar showing a 3/4 match count, highlighter and Aa icon toggles, a hover tooltip, and highlighted matches](assets/screenshot.webp)
+它不会修改会话内容，也不联网、不写会话记录。
 
-The screenshot shows the find bar over a conversation. Other matches stay yellow;
-the active match settles into blue after the 500 ms pulse.
+## 主要特点
 
-It is intentionally client-only: no host tools, no session events, no network
-requests, and no changes to the conversation text.
+- **结果一眼可见**：所有匹配黄色高亮，当前项蓝色；目标在屏幕外时会自动滚到可见位置。
+- **不会停在遮挡后面**：被查找条、吸顶标题或浮动面板挡住的匹配会继续滚动，直到真正露出来。
+- **内容变化也能接着找**：流式输出或内容折叠后，再按 `⌘G` / `⇧⌘G` 会先刷新结果。
+- **紧凑的控件**：计数显示为 `3/9`；高亮全部、区分大小写用图标开关，鼠标悬停或键盘聚焦会立即显示提示。
+- **不抢其他区域的按键**：焦点在设置、侧栏、终端或弹窗时，快捷键仍归原界面；输入框或弹层里的 `Esc` 也不会被抢走。
+- **中文输入法友好**：拼音/日文候选还没确认时暂停搜索，确认后再查。
 
-## Features
+## 安装
 
-- **Search from where you are.** The first match is chosen from the current
-  viewport. A match must fit the visible clip; a sliver at the edge is skipped
-  in favor of the next fully visible match.
-- **Accurate text indexing.** Whitespace between inline elements and code lines
-  is preserved, so phrases do not get glued together. Visible KaTeX math is
-  searchable; its hidden MathML copy is not.
-- **Page-turn aware.** Matches already on screen reveal with minimal movement.
-  A match on another screen is centered so it is easy to spot.
-- **Navigation follows the viewport.** When manual scrolling moves the active
-  match off screen, the next `⌘G` / `⇧⌘G` starts from the first fully visible
-  match and advances or retreats one; while the active match is still on screen,
-  presses continue from it. Automatic scrolling does not re-anchor.
-- **Reveals what it selects.** Matches hidden behind the find bar, sticky
-  headers, or floating panels are not treated as visible and are scrolled into a
-  readable position, including inside nested scroll containers. In the Chat
-  view, search covers the transcript only, excluding the composer, code
-  banners, history controls, toolbars, session panel, turn rail, tooltips, and
-  the plugin's own UI.
-- **Works while streaming.** `⌘G` / `⇧⌘G` rescans synchronously before moving,
-  and the total refreshes about every 400 ms while updates keep arriving.
-- **Readable highlights.** Every match uses `#FFFB00` with black text. The
-  active match starts yellow with a short scaled halo, then settles into
-  `#B4D8FD` with black text.
-- **Per-line halos.** Wrapped matches get one halo per rendered line instead of
-  one large box around the whole range.
-- **Compact controls.** The counter reads `current/total` (for example `3/9`,
-  or `5000/5000+` at the cap), with a localized full label for screen readers.
-  Highlight-all and match-case are icon toggles with immediate hover/focus
-  tooltips and pressed states; every icon button shows its tooltip through the
-  document portal.
-- **Wrap feedback.** Moving past the last match or before the first shows a
-  brief centered toast so the loop is obvious.
-- **IME aware.** While a Chinese/Japanese input-method candidate window is open,
-  search is paused and highlights are cleared; the final text is searched after
-  the candidate is committed.
-- **Scoped shortcuts.** Find shortcuts are captured only while focus is in the
-  conversation (including its header), the find bar/trigger, or the page body.
-  Settings, sidebars, terminals, dialogs, and menus keep their normal
-  shortcuts; `Esc` in an editor/composer or overlay belongs to that layer.
-- **Localized.** English and Chinese UI copy and plugin metadata.
-
-## Keyboard shortcuts
-
-| macOS              | Windows / Linux         | Action                                                                    |
-| ------------------ | ----------------------- | ------------------------------------------------------------------------- |
-| `⌘F`               | `Ctrl+F`                | Open the find bar and focus the input. Press again to reselect the query. |
-| `⌘G`               | `Ctrl+G`                | Next match.                                                               |
-| `⇧⌘G`              | `Ctrl+Shift+G`          | Previous match.                                                           |
-| `Esc`              | `Esc`                   | Close the bar and restore the previous focus.                             |
-| `Enter` / `⇧Enter` | `Enter` / `Shift+Enter` | Next / previous match while the input is focused.                         |
-
-On macOS, `Ctrl+F` is deliberately **not** intercepted. On Windows and Linux,
-the `Meta` key is not intercepted.
-
-## Install
-
-Install the bundle from npm as **`dsh-find-in-conversation`**.
-
-### From DSH
-
-Open the **Plugins** page in DeepSeek Harness, install
-`dsh-find-in-conversation`, and enable it.
-
-If you use the DSH CLI, install through the plugin command (check
-`dsh plugin --help` for the exact profile flag on your build):
+在 DeepSeek Harness 的 **插件** 页安装并启用 `dsh-find-in-conversation`；或使用命令行（`<profile>` 换成你的 profile）：
 
 ```bash
 dsh plugin --profile <profile> add dsh-find-in-conversation
 ```
 
-Remove it with:
-
-```bash
-dsh plugin --profile <profile> remove dsh-find-in-conversation
-```
-
-Open a conversation and press `⌘F` on macOS or `Ctrl+F` on Windows/Linux.
-
-### From GitHub
-
-Installing directly from the repository is also supported:
-
-```text
-git+https://github.com/donggongailv/dsh-find-in-conversation.git
-```
-
-Use the **Plugins** page's external-bundle install or:
+也可以从 GitHub 安装：
 
 ```bash
 dsh plugin --profile <profile> add git+https://github.com/donggongailv/dsh-find-in-conversation.git
 ```
 
-### From source
+要求：DeepSeek Harness `^0.3.0-rc.2`；macOS、Windows 或 Linux。
 
-For development, clone the repository and install the directory through the
-DSH Plugin Manager or your profile's bundle list:
+## 使用
 
-```bash
-git clone https://github.com/donggongailv/dsh-find-in-conversation.git
-cd dsh-find-in-conversation
-npm install
-npm test
-```
+在会话中按 `⌘F`（Windows/Linux 为 `Ctrl+F`），或点击会话标题栏的搜索图标。
 
-Requirements:
+| 操作                          | macOS                  | Windows / Linux                 |
+| ----------------------------- | ---------------------- | ------------------------------- |
+| 打开查找条 / 重新选中输入内容 | `⌘F`                   | `Ctrl+F`                        |
+| 下一项                        | `⌘G` 或 `Enter`        | `Ctrl+G` 或 `Enter`             |
+| 上一项                        | `⇧⌘G` 或 `Shift+Enter` | `Ctrl+Shift+G` 或 `Shift+Enter` |
+| 关闭查找条                    | `Esc`                  | `Esc`                           |
 
-- DeepSeek Harness `^0.3.0-rc.2`
-- A Chromium-based DSH client with the CSS Custom Highlight API
-- macOS, Windows, or Linux
+- 没有结果时计数显示 `0/0`；还没输入时显示 `—`。
+- 未达到上限时，从最后一项继续下一项、或从第一项继续上一项，会回到另一端并短暂提示。
+- 鼠标停在图标上、或用键盘聚焦图标时，会立即显示对应的提示。
 
-The plugin is client-only. Its one optional setting is `maxMatches`, declared
-in the Host Config and synced to the browser. Override it in your profile's
-`cordis.patch.yml`:
+## 配置
+
+唯一的配置项是 `maxMatches`：最多索引多少个匹配，默认 `5000`，可设 `1`–`50000`。在 profile 的 `cordis.patch.yml` 里修改：
 
 ```yaml
 - id: dsh-find-in-conversation
@@ -156,55 +73,17 @@ in the Host Config and synced to the browser. Override it in your profile's
     maxMatches: 10000
 ```
 
-It defaults to 5000 and accepts 1–50000; a new value applies on the next scan.
+达到上限时计数显示为 `当前/上限+`（默认 `5000/5000+`），`⌘G` 会在两端停住，不再循环。
 
-## How it works
+## 注意事项
 
-- The trigger renders through `conversation.session.header.actions`; the find
-  bar, toast, and pulse rings render through the slot's `useDocumentPortal`.
-- Search walks selectable text inside `[data-chat-flow]` when present (falling
-  back to the active `[data-conversation-session]` root), excluding the composer,
-  code banners, history controls, toolbars, session panel, turn rail, tooltips,
-  hidden text, and plugin UI.
-- Matches are painted with `CSS.highlights`; conversation DOM is never wrapped
-  or rewritten. All-match ranges are built once per scan; the active/pulse match
-  is a separate priority-1 overlay.
-- A debounced `MutationObserver` with a maximum wait refreshes results while a
-  response streams or content folds; navigation always rescans before moving.
-- Measurement is shared between visibility, anchoring, and reveal; navigation
-  scrolls the matched range itself through nested scroll containers (process
-  groups, code blocks) instead of centering a tall parent element.
-- Search state lives in a plain `FindSession` controller (scanning, navigation,
-  highlights, pulse, wrap notice, shortcuts, scroll intent); React renders its
-  snapshot through `useSyncExternalStore`.
-- Timers, observers, listeners, styles, and locale registrations are owned by
-  the controller or React/Cordis effects so closing the bar, HMR, or uninstalling
-  the plugin removes them.
+- 只搜索**当前已经显示**的内容；尚未加载的历史、虚拟化行和折叠起来的内容搜不到。
+- 目前只给主会话的标题栏加查找条；子智能体等嵌入式聊天面板没有独立查找条。
+- 搜索是普通文字匹配，不支持正则、模糊搜索或整词匹配。
+- Trajectory / Stats 视图里也能搜已显示的文字，但界面元素的排除没有聊天视图那么精确。
+- 需要支持 CSS Custom Highlight API 的 Chromium 内核客户端；不支持时仍能计数和跳转，但看不到高亮。
 
-## Scope and limitations
-
-- Search covers the currently rendered transcript. History that has not been
-  loaded, virtualized rows, and folded rows hidden by DSH (`hidden="until-found"`)
-  are not searchable.
-- At most 5000 matches are indexed; the counter shows `5000/5000+`. Past the
-  cap, navigation stops at the indexed ends instead of looping.
-- On-screen matches use minimal scrolling: when the next match is already fully
-  visible, `⌘G` / `⇧⌘G` moves the highlight and counter without scrolling. While
-  DSH auto-follows a streaming tail, new output can still pull the view back to
-  the bottom.
-- Trajectory and Stats views are searched as rendered; chrome exclusions there
-  are best-effort, and virtualized rows outside the DOM are not searchable.
-- The find bar is mounted from the main conversation header, so embedded chat
-  panes (for example subagent sidebars) do not get their own find bar.
-- Search is literal text, not a regular expression or fuzzy search.
-- The plugin relies on the browser's CSS Custom Highlight API; a browser without
-  it still gets counting and navigation, but not painted highlights.
-- The active-match halo is a separate overlay because highlight pseudo-elements
-  cannot scale glyphs. The yellow fill is exact; the scaling is the halo around
-  it.
-- The icon is an original SVG drawn for this project in the same visual language as the built-in DSH plugin icons, and licensed under MIT.
-
-## Development
+## 开发
 
 ```bash
 git clone https://github.com/donggongailv/dsh-find-in-conversation.git
@@ -216,44 +95,18 @@ npm run test:e2e
 npm run format:check
 ```
 
-There is no build step. `client.js` is the browser module loaded directly by the
-Harness module loader; React and React DOM are supplied by the platform, not
-bundled.
+- 没有构建步骤：`client.js` 直接由 DSH 加载，React 由 DSH 提供。
+- `npm test` 检查清单、配置、详情文档和资源；`npm run check` 还会检查入口语法并运行 Node 测试。
+- `npm run test:e2e` 用本机 Chrome/Chromium 跑无头浏览器测试（可用 `CHROME_PATH` 指定），测试页使用 React 19。
+- 贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-`npm test` validates the manifest, patch, locales, detail document, Config
-schema, icon, and license files. `npm run check` also runs `node --check` on
-both entries and the node tests. `npm run test:e2e` runs the headless-Chrome
-scenarios and needs a local Chrome/Chromium (`CHROME_PATH` overrides
-autodetection). The e2e harness bundles React 19 from devDependencies with
-esbuild to match the DSH client runtime; the published plugin still has no
-build step.
+## 链接
 
-## Project layout
+- [npm 包](https://www.npmjs.com/package/dsh-find-in-conversation)
+- [GitHub 仓库](https://github.com/donggongailv/dsh-find-in-conversation)
+- [问题反馈](https://github.com/donggongailv/dsh-find-in-conversation/issues)
+- [English README](README.en.md)
 
-| Path                       | Purpose                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| `client.js`                | The complete client-side plugin: UI, search, highlights, shortcuts.  |
-| `index.js`                 | Host half; validates Config and syncs volatile fields to the client. |
-| `package.json`             | Package metadata and DSH client/bundle declarations.                 |
-| `cordis.patch.yml`         | Inserts the `dsh-find-in-conversation` plugin row.                   |
-| `locale/`                  | Plugin Manager title, description, and detail document metadata.     |
-| `docs/`                    | Localized detail documents and the feature preview illustration.     |
-| `assets/icon.svg`          | Original vector icon in the DSH house style.                         |
-| `test/`                    | Manifest, Config, detail, asset, and packaging checks.               |
-| `e2e/`                     | Headless-Chrome behavior scenarios (not published in the package).   |
-| `.github/workflows/ci.yml` | Formatting and test CI.                                              |
+## 许可证
 
-## Links
-
-- [npm package](https://www.npmjs.com/package/dsh-find-in-conversation)
-- [Repository](https://github.com/donggongailv/dsh-find-in-conversation)
-- [Issues](https://github.com/donggongailv/dsh-find-in-conversation/issues)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
-
-## License
-
-[MIT](LICENSE) © imhansai.
-
-The icon is an original SVG drawing, licensed under MIT.
+[MIT](LICENSE) © imhansai。图标为本项目原创 SVG，以 MIT 协议分发。
