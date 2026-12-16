@@ -14,8 +14,6 @@
 
 English | [中文](README.md)
 
-![Find bar showing a 3/4 match count, highlighter and Aa icon toggles, a hover tooltip, and highlighted matches](assets/screenshot.webp)
-
 ## What it is
 
 A small client-only plugin. It adds a search button to the conversation header; press `⌘F` / `Ctrl+F` to find text in the current conversation, highlight every match in yellow and the active match in blue, and jump between results.

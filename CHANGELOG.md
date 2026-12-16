@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-16
+
+### Changed
+
+- Removed the real DSH UI screenshot from both READMEs and from the package.
+  The plugin detail page keeps only the synthetic, text-free illustration in
+  `docs/preview.svg`.
+
 ## [1.1.8] - 2026-12-16
 
 ### Changed
@@ -180,7 +188,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.8...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.9...HEAD
+[1.1.9]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.9
 [1.1.8]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.8
 [1.1.7]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.7
 [1.1.6]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.6

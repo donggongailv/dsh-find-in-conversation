@@ -1,6 +1,6 @@
 {
   "name": "dsh-find-in-conversation",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "description": "A macOS-style find bar for searching the current DeepSeek Harness conversation.",
   "license": "MIT",
   "author": "imhansai",
@@ -41,8 +41,7 @@
     "CHANGELOG.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
-    "locale/*.json",
-    "assets/screenshot.webp"
+    "locale/*.json"
   ],
   "scripts": {
     "test": "node --test",

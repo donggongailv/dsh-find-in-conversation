@@ -34,6 +34,7 @@ test('package metadata describes a publishable DSH client bundle', () => {
   assert.ok(pkg.files.includes('README.md'));
   assert.ok(pkg.files.includes('README.en.md'));
   assert.ok(!pkg.files.includes('README.zh.md'));
+  assert.ok(!pkg.files.some((file) => file.includes('screenshot')));
   assert.ok(pkg.files.includes('locale/*.json'));
   assert.ok(!pkg.files.includes('e2e'));
   assert.equal(pkg.scripts['test:e2e'], 'node e2e/run.mjs');
