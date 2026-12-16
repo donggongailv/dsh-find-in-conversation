@@ -32,20 +32,30 @@ window.__ModuleLoader__.load({
     const ALL_HIGHLIGHT = 'dsh-fic-all';
     const ACTIVE_HIGHLIGHT = 'dsh-fic-active';
     const PULSE_HIGHLIGHT = 'dsh-fic-active-pulse';
-    const EXCLUDED_TEXT_SELECTOR = [
-      '[data-conversation-region="composer"]',
-      '[data-composer-seat]',
+    const CHROME_SELECTOR = [
       '[data-chat-aside]',
       '[data-session-panel]',
       '[data-session-panel-probe]',
       '[data-text-interaction-surface]',
       'nav',
       '[role="tooltip"]',
+    ].join(', ');
+    const EXCLUDED_TEXT_SELECTOR = [
+      '[data-conversation-region="composer"]',
+      '[data-composer-seat]',
+      '[data-code-block-banner]',
+      '[data-text-interaction-exclude]',
+      '[data-chat-history]',
+      '[role="toolbar"]',
+      '.katex-mathml',
+      '.sr-only',
+      '[class*="srOnly"]',
+      '[class*="visuallyHidden"]',
       'script',
       'style',
       'noscript',
       '[hidden]',
-      '[aria-hidden="true"]',
+      CHROME_SELECTOR,
     ].join(', ');
     const IS_APPLE = (() => {
       try {
@@ -368,6 +378,19 @@ window.__ModuleLoader__.load({
       return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
+    function keepInputFocus(event) {
+      event.preventDefault();
+    }
+
+    // Match DSH's selectable text: aria-hidden is excluded except the visible KaTeX arm.
+    function textNodeExcluded(parent) {
+      for (let node = parent; node; node = node.parentElement) {
+        if (node.matches(EXCLUDED_TEXT_SELECTOR)) return true;
+        if (node.matches('[aria-hidden="true"]') && !node.matches('.katex-html')) return true;
+      }
+      return false;
+    }
+
     function sessionRoot(sessionId) {
       if (typeof document === 'undefined') return undefined;
       const nodes = document.querySelectorAll('[data-conversation-session]');
@@ -479,10 +502,10 @@ window.__ModuleLoader__.load({
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           const value = node.nodeValue;
-          if (!value || !value.trim()) return NodeFilter.FILTER_REJECT;
+          if (!value) return NodeFilter.FILTER_REJECT;
           const parent = node.parentElement;
           if (!parent) return NodeFilter.FILTER_REJECT;
-          if (parent.closest(EXCLUDED_TEXT_SELECTOR)) {
+          if (textNodeExcluded(parent)) {
             return NodeFilter.FILTER_REJECT;
           }
           if (typeof parent.checkVisibility === 'function') {
@@ -932,9 +955,7 @@ window.__ModuleLoader__.load({
       const viewport = conversationViewport(root);
       const bar = findBarRect();
       const margin = VIEWPORT_MARGIN;
-      for (let index = 0; index < scrollers.length; index += 1) {
-        const scroller = scrollers[index];
-        const outer = index === scrollers.length - 1;
+      for (const scroller of scrollers) {
         const rect = rangeRect(range);
         if (!rect || (rect.width === 0 && rect.height === 0)) {
           fallback();
@@ -944,18 +965,24 @@ window.__ModuleLoader__.load({
         const box = scroller.getBoundingClientRect();
         const scrollableY = overflowScrolls(style.overflowY);
         const scrollableX = overflowScrolls(style.overflowX);
-        const top = Math.max(box.top + scroller.clientTop, viewport.top);
-        const bottom = Math.min(
+        let top = Math.max(box.top + scroller.clientTop, viewport.top);
+        let bottom = Math.min(
           box.top + scroller.clientTop + scroller.clientHeight,
           viewport.bottom,
         );
         const left = box.left + scroller.clientLeft;
         const right = left + scroller.clientWidth;
-        if (right <= left || bottom <= top) continue;
+        if (right <= left) continue;
+        if (bottom <= top) {
+          // A nested scroller wholly outside the viewport still needs its own scroll.
+          top = box.top + scroller.clientTop;
+          bottom = top + scroller.clientHeight;
+          if (bottom <= top) continue;
+        }
         const topEdge = rectsOverlap(rect, bar) ? Math.max(top, bar.bottom) : top;
         let dy = 0;
         const fitsY = rect.top >= topEdge + margin && rect.bottom <= bottom - margin;
-        if (!fitsY || (force && outer)) {
+        if (!fitsY || force) {
           if (mode === 'center') dy = rect.top + rect.height / 2 - (topEdge + bottom) / 2;
           else if (rect.top < topEdge + margin) dy = rect.top - (topEdge + margin);
           else dy = rect.bottom - (bottom - margin);
@@ -1127,12 +1154,14 @@ window.__ModuleLoader__.load({
         const wrapTimerRef = React.useRef(0);
         const rangesRef = React.useRef(ranges);
         const activeRef = React.useRef(activeIndex);
+        const truncatedRef = React.useRef(truncated);
         const observerRef = React.useRef(null);
         const openRef = React.useRef(open);
         const queryRef = React.useRef(query);
         const matchCaseRef = React.useRef(matchCase);
         rangesRef.current = ranges;
         activeRef.current = activeIndex;
+        truncatedRef.current = truncated;
         openRef.current = open;
         composingRef.current = composing;
         queryRef.current = query;
@@ -1226,6 +1255,7 @@ window.__ModuleLoader__.load({
             const mappedActive = indexOfRange(result.ranges, previousActive);
             scanDirtyRef.current = false;
             rangesRef.current = result.ranges;
+            truncatedRef.current = result.truncated;
             setRanges(result.ranges);
             setTruncated(result.truncated);
             if (reset) {
@@ -1240,7 +1270,7 @@ window.__ModuleLoader__.load({
                 clearPulse();
               }
               const anchorRange = result.ranges[anchor];
-              if (anchorRange && !isRangeVisible(anchorRange, root)) {
+              if (anchorRange && !result.truncated && !isRangeVisible(anchorRange, root)) {
                 suppressScrollUntilRef.current = performance.now() + SCROLL_SUPPRESS_MS;
                 userScrollUntilRef.current = 0;
                 scrollToRange(anchorRange, root);
@@ -1318,15 +1348,13 @@ window.__ModuleLoader__.load({
           }
           const nonScrollableTargets =
             'input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-conversation-region="composer"], [data-composer-seat]';
-          const chromeSelector =
-            '[data-chat-aside], [data-session-panel], [data-session-panel-probe], [data-text-interaction-surface], nav, [role="tooltip"]';
           let pointerDown = false;
           const onGesture = (event) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
             const root = sessionRoot(sessionId);
             if (!root || !root.contains(target)) return;
-            if (target instanceof Element && target.closest(chromeSelector) !== null) return;
+            if (target instanceof Element && target.closest(CHROME_SELECTOR) !== null) return;
             if (event.type === 'keydown') {
               if (!SCROLL_KEYS.has(event.key)) return;
               if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -1353,7 +1381,7 @@ window.__ModuleLoader__.load({
             if (!root || !root.contains(target)) return;
             if (
               target.closest(
-                '[data-conversation-region="composer"], [data-composer-seat], ' + chromeSelector,
+                '[data-conversation-region="composer"], [data-composer-seat], ' + CHROME_SELECTOR,
               ) !== null
             ) {
               return;
@@ -1526,6 +1554,7 @@ window.__ModuleLoader__.load({
               const mapped = indexOfRange(result.ranges, previousActive);
               list = result.ranges;
               rangesRef.current = list;
+              truncatedRef.current = result.truncated;
               setRanges(list);
               setTruncated(result.truncated);
               current = mapped >= 0 ? mapped : Math.min(current, Math.max(0, list.length - 1));
@@ -1555,11 +1584,18 @@ window.__ModuleLoader__.load({
             }
 
             const last = list.length - 1;
+            const capped = truncatedRef.current;
             const wrapped =
               !jumped &&
+              !capped &&
               list.length > 1 &&
               ((delta > 0 && current === last) || (delta < 0 && current === 0));
-            const next = jumped ? current : (current + delta + list.length) % list.length;
+            const next = jumped
+              ? current
+              : capped
+                ? Math.min(last, Math.max(0, current + delta))
+                : (current + delta + list.length) % list.length;
+            if (capped && !jumped && next === current) return;
             if (wrapped) showWrapNotice(delta > 0 ? 'first' : 'last');
             activeRef.current = next;
             rangesRef.current = list;
@@ -1705,6 +1741,7 @@ window.__ModuleLoader__.load({
                 title: `${t('search.previous')} (${PREV_CHORD})`,
                 'aria-label': t('search.previous'),
                 disabled: matches === 0,
+                onMouseDown: keepInputFocus,
                 onClick: () => navigate(-1),
               },
               chevronIcon('up'),
@@ -1717,6 +1754,7 @@ window.__ModuleLoader__.load({
                 title: `${t('search.next')} (${NEXT_CHORD})`,
                 'aria-label': t('search.next'),
                 disabled: matches === 0,
+                onMouseDown: keepInputFocus,
                 onClick: () => navigate(1),
               },
               chevronIcon('down'),
@@ -1734,6 +1772,7 @@ window.__ModuleLoader__.load({
                 'aria-pressed': highlightAll,
                 'aria-label': t('search.highlightAll'),
                 title: t('search.highlightAll'),
+                onMouseDown: keepInputFocus,
                 onClick: () => setHighlightAll((value) => !value),
               },
               h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),
@@ -1747,6 +1786,7 @@ window.__ModuleLoader__.load({
                 'aria-pressed': matchCase,
                 'aria-label': t('search.matchCase'),
                 title: t('search.matchCase'),
+                onMouseDown: keepInputFocus,
                 onClick: () => setMatchCase((value) => !value),
               },
               h('span', { className: 'dsh-fic-check', 'aria-hidden': true }, '✓'),

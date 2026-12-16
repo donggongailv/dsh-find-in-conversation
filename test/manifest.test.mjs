@@ -30,6 +30,7 @@ test('package metadata describes a publishable DSH client bundle', () => {
   assert.ok(pkg.files.includes('client.js'));
   assert.ok(pkg.files.includes('LICENSE'));
   assert.ok(pkg.files.includes('locale/*.json'));
+  assert.equal(pkg.scripts['test:e2e'], 'node e2e/run.mjs');
 });
 
 test('bundle patch references the package name', () => {
@@ -54,13 +55,6 @@ test('client bundle is a self-contained module-loader registration', () => {
     /\.dsh-fic-wrap-toast\s*\{[\s\S]*?flex-direction:\s*column[\s\S]*?background: var\(--dsw-alias-bg-overlay\)/,
   );
   assert.match(client, /wrapNotice === 'first' \? '↻' : '↺'/);
-  assert.match(client, /function rangeVisibleBounds/);
-  assert.match(client, /function visibleRangeLineRects/);
-  assert.match(client, /function rangeOccluded/);
-  assert.match(client, /function scrollableAncestors/);
-  assert.match(client, /function scrollRangeIntoView/);
-  assert.match(client, /SCAN_MAX_WAIT_MS/);
-  assert.match(client, /EXCLUDED_TEXT_SELECTOR/);
   assert.doesNotMatch(client, /cfind/);
 });
 

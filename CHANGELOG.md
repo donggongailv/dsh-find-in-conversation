@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-16
+
+### Added
+
+- Headless-Chrome regression suite (`npm run test:e2e`) covering navigation,
+  streaming mutations, nested scrolling, search scope, focus, and the match cap.
+
+### Fixed
+
+- Whitespace-only text nodes are preserved, so phrases across inline elements
+  match and words or code lines are no longer joined falsely.
+- Targets inside nested scroll containers are also revealed when the container
+  is off screen or covered by a sticky header inside it.
+- Search keeps visible KaTeX math while excluding hidden MathML, code-block
+  banners, history controls, toolbars, and visually hidden text.
+- Clicking the next/previous or toggle buttons keeps focus in the search input.
+- The 5000-match cap no longer scrolls the viewport to an off-screen anchor or
+  wraps to the first match; the cap is documented.
+
 ## [1.1.1] - 2026-12-16
 
 ### Fixed
@@ -66,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.2
 [1.1.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.1
 [1.1.0]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.0
 [1.0.1]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.0.1

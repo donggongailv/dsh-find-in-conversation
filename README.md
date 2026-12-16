@@ -36,8 +36,11 @@ requests, and no changes to the conversation text.
 ## Features
 
 - **Search from where you are.** The first match is chosen from the current
-  viewport. A match must be fully visible to count; a sliver at the edge is
-  skipped in favor of the next fully visible match.
+  viewport. A match must fit the visible clip; a sliver at the edge is skipped
+  in favor of the next fully visible match.
+- **Accurate text indexing.** Whitespace between inline elements and code lines
+  is preserved, so phrases do not get glued together. Visible KaTeX math is
+  searchable; its hidden MathML copy is not.
 - **Page-turn aware.** Matches already on screen reveal with minimal movement.
   A match on another screen is centered so it is easy to spot.
 - **Navigation follows the viewport.** When manual scrolling moves the active
@@ -46,8 +49,10 @@ requests, and no changes to the conversation text.
   presses continue from it. Automatic scrolling does not re-anchor.
 - **Reveals what it selects.** Matches hidden behind the find bar, sticky
   headers, or floating panels are not treated as visible and are scrolled into a
-  readable position. Search covers the transcript only, excluding the composer,
-  session panel, turn rail, tooltips, and the plugin's own UI.
+  readable position, including inside nested scroll containers. In the Chat
+  view, search covers the transcript only, excluding the composer, code
+  banners, history controls, toolbars, session panel, turn rail, tooltips, and
+  the plugin's own UI.
 - **Works while streaming.** `⌘G` / `⇧⌘G` rescans synchronously before moving,
   and the total refreshes about every 400 ms while updates keep arriving.
 - **Readable highlights.** Every match uses `#FFFB00` with black text. The
@@ -140,9 +145,10 @@ The plugin is client-only; there is no server-side configuration.
 
 - The find bar renders through `conversation.session.header.actions` and uses a
   body portal for its fixed-position UI.
-- Search walks text nodes inside the active
-  `[data-conversation-session]` transcript and ignores the composer, sidebar,
-  and plugin UI.
+- Search walks selectable text inside the active
+  `[data-conversation-session]` transcript, excluding the composer, code
+  banners, history controls, toolbars, session panel, turn rail, tooltips,
+  hidden text, and plugin UI.
 - Matches are painted with `CSS.highlights`; conversation DOM is never wrapped
   or rewritten.
 - A debounced `MutationObserver` with a maximum wait refreshes results while a
@@ -157,12 +163,16 @@ The plugin is client-only; there is no server-side configuration.
 ## Scope and limitations
 
 - Search covers the currently rendered transcript. History that has not been
-  loaded, virtualized rows, and collapsed content that is not in the DOM are not
-  searchable.
+  loaded, virtualized rows, and folded rows hidden by DSH (`hidden="until-found"`)
+  are not searchable.
+- At most 5000 matches are indexed; the counter shows `5000+`. Past the cap,
+  navigation stops at the indexed ends instead of looping.
 - On-screen matches use minimal scrolling: when the next match is already fully
   visible, `⌘G` / `⇧⌘G` moves the highlight and counter without scrolling. While
   DSH auto-follows a streaming tail, new output can still pull the view back to
   the bottom.
+- Trajectory and Stats views are searched as rendered; chrome exclusions there
+  are best-effort, and virtualized rows outside the DOM are not searchable.
 - Search is literal text, not a regular expression or fuzzy search.
 - The plugin relies on the browser's CSS Custom Highlight API; a browser without
   it still gets counting and navigation, but not painted highlights.
@@ -179,6 +189,7 @@ cd dsh-find-in-conversation
 npm install
 npm test
 npm run check
+npm run test:e2e
 npm run format:check
 ```
 
@@ -187,7 +198,9 @@ Harness module loader; React and React DOM are supplied by the platform, not
 bundled.
 
 `npm test` validates the manifest, patch, locales, client entry point, icon, and
-license files. `npm run check` also runs `node --check client.js`.
+license files. `npm run check` also runs `node --check` on both entries and the
+node tests. `npm run test:e2e` runs the headless-Chrome scenarios and needs a
+local Chrome/Chromium (`CHROME_PATH` overrides autodetection).
 
 ## Project layout
 
@@ -200,6 +213,7 @@ license files. `npm run check` also runs `node --check client.js`.
 | `locale/`                  | Plugin Manager title and description metadata.                      |
 | `assets/icon.svg`          | Original vector icon in the DSH house style.                        |
 | `test/`                    | Manifest, asset, and packaging checks.                              |
+| `e2e/`                     | Headless-Chrome behavior scenarios (not published in the package).  |
 | `.github/workflows/ci.yml` | Formatting and test CI.                                             |
 
 ## Links

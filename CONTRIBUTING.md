@@ -10,12 +10,15 @@ cd dsh-find-in-conversation
 npm install
 npm test
 npm run check
+npm run test:e2e
 npm run format:check
 ```
 
 `npm test` validates the plugin manifest, locale files, bundle patch, client
 entry point, icon dimensions, and license files. `npm run check` additionally
-runs a JavaScript syntax check.
+runs JavaScript syntax checks. `npm run test:e2e` drives the plugin in headless
+Chrome against synthetic DSH-like conversations; it needs a local Chrome or
+Chromium (`CHROME_PATH` overrides autodetection).
 
 There is no build step: `client.js` is the browser module that DeepSeek Harness
 loads directly. Keep it dependency-free apart from the React and React DOM
@@ -50,7 +53,9 @@ short polling interval. If a change does not appear, refresh the page.
 ## Pull requests
 
 - Run `npm run format` before committing.
-- Run `npm run check` and describe the behavior you verified.
+- Run `npm run check`, `npm run test:e2e`, and describe the behavior you verified.
+- Add or update an `e2e/run.mjs` scenario for navigation, scrolling, scope, or
+  keyboard changes; static manifest checks do not exercise the browser.
 - Include a short note when a change affects keyboard handling, IME behavior,
   or DOM access.
 - Keep changes focused; visual polish and search behavior should be reviewable
