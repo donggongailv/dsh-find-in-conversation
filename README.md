@@ -136,16 +136,27 @@ npm test
 
 Requirements:
 
-- DeepSeek Harness `>=0.2.2-rc.1 <0.4.0-0`
+- DeepSeek Harness `^0.3.0-rc.2`
 - A Chromium-based DSH client with the CSS Custom Highlight API
 - macOS, Windows, or Linux
 
-The plugin is client-only; there is no server-side configuration.
+The plugin is client-only. Its one optional setting is `maxMatches`, declared
+in the Host Config and synced to the browser. Override it in your profile's
+`cordis.patch.yml`:
+
+```yaml
+- id: dsh-find-in-conversation
+  name: dsh-find-in-conversation
+  config:
+    maxMatches: 10000
+```
+
+It defaults to 5000 and accepts 1–50000; a new value applies on the next scan.
 
 ## How it works
 
-- The find bar renders through `conversation.session.header.actions` and uses a
-  body portal for its fixed-position UI.
+- The trigger renders through `conversation.session.header.actions`; the find
+  bar, toast, and pulse rings render through the slot's `useDocumentPortal`.
 - Search walks selectable text inside `[data-chat-flow]` when present (falling
   back to the active `[data-conversation-session]` root), excluding the composer,
   code banners, history controls, toolbars, session panel, turn rail, tooltips,
@@ -204,24 +215,28 @@ There is no build step. `client.js` is the browser module loaded directly by the
 Harness module loader; React and React DOM are supplied by the platform, not
 bundled.
 
-`npm test` validates the manifest, patch, locales, client entry point, icon, and
-license files. `npm run check` also runs `node --check` on both entries and the
-node tests. `npm run test:e2e` runs the headless-Chrome scenarios and needs a
-local Chrome/Chromium (`CHROME_PATH` overrides autodetection).
+`npm test` validates the manifest, patch, locales, detail document, Config
+schema, icon, and license files. `npm run check` also runs `node --check` on
+both entries and the node tests. `npm run test:e2e` runs the headless-Chrome
+scenarios and needs a local Chrome/Chromium (`CHROME_PATH` overrides
+autodetection). The e2e harness bundles React 19 from devDependencies with
+esbuild to match the DSH client runtime; the published plugin still has no
+build step.
 
 ## Project layout
 
-| Path                       | Purpose                                                             |
-| -------------------------- | ------------------------------------------------------------------- |
-| `client.js`                | The complete client-side plugin: UI, search, highlights, shortcuts. |
-| `index.js`                 | Host half; intentionally empty because the plugin is client-only.   |
-| `package.json`             | Package metadata and DSH client/bundle declarations.                |
-| `cordis.patch.yml`         | Inserts the `dsh-find-in-conversation` plugin row.                  |
-| `locale/`                  | Plugin Manager title and description metadata.                      |
-| `assets/icon.svg`          | Original vector icon in the DSH house style.                        |
-| `test/`                    | Manifest, asset, and packaging checks.                              |
-| `e2e/`                     | Headless-Chrome behavior scenarios (not published in the package).  |
-| `.github/workflows/ci.yml` | Formatting and test CI.                                             |
+| Path                       | Purpose                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `client.js`                | The complete client-side plugin: UI, search, highlights, shortcuts.  |
+| `index.js`                 | Host half; validates Config and syncs volatile fields to the client. |
+| `package.json`             | Package metadata and DSH client/bundle declarations.                 |
+| `cordis.patch.yml`         | Inserts the `dsh-find-in-conversation` plugin row.                   |
+| `locale/`                  | Plugin Manager title, description, and detail document metadata.     |
+| `docs/`                    | Localized detail documents and the feature preview illustration.     |
+| `assets/icon.svg`          | Original vector icon in the DSH house style.                         |
+| `test/`                    | Manifest, Config, detail, asset, and packaging checks.               |
+| `e2e/`                     | Headless-Chrome behavior scenarios (not published in the package).   |
+| `.github/workflows/ci.yml` | Formatting and test CI.                                              |
 
 ## Links
 

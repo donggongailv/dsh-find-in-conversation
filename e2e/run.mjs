@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +39,29 @@ function serve(res, file) {
   }
 }
 
-async function startServer() {
+async function buildBrowserRuntime() {
+  const result = await build({
+    stdin: {
+      contents: `import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
+window.React = React;
+window.ReactDOM = { ...ReactDOM, createRoot };`,
+      resolveDir: ROOT,
+      sourcefile: 'e2e/browser-runtime.js',
+      loader: 'js',
+    },
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"development"' },
+    write: false,
+    logLevel: 'silent',
+  });
+  return result.outputFiles[0].text;
+}
+
+async function startServer(browserRuntime) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === '/' || url.pathname === '/page.html')
@@ -51,10 +74,11 @@ async function startServer() {
     if (url.pathname === '/fixture.js') return serve(res, path.join(HERE, 'fixture.js'));
     if (url.pathname === '/plugin/client.js') return serve(res, CLIENT);
     if (url.pathname === '/vendor/react.js') {
-      return serve(res, path.join(ROOT, 'node_modules/react/umd/react.development.js'));
-    }
-    if (url.pathname === '/vendor/react-dom.js') {
-      return serve(res, path.join(ROOT, 'node_modules/react-dom/umd/react-dom.development.js'));
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      return res.end(browserRuntime);
     }
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('not found');
@@ -93,6 +117,10 @@ scenario(
     assertCount(snap, '1 of 4', 'open');
     assert(snap.active?.rect?.width > 0, 'active range should have geometry');
     assert(snap.active?.fitsClip && snap.active?.visible, 'first match should be visible');
+    assert(
+      snap.documentPortal && snap.barInPortal,
+      'bar should render through the document portal',
+    );
     assert(snap.highlights.all === 4, `all-match highlight count ${snap.highlights.all} != 4`);
     assert(
       snap.highlights.active + snap.highlights.pulse === 1,
@@ -494,6 +522,26 @@ scenario('cap', 'The 5000-match cap does not jump away or wrap', async (page) =>
   assert(snap.scrollTop < before.scrollTop, 'previous at cap should scroll to the target');
 });
 
+scenario(
+  'config-cap',
+  'The maxMatches config limits indexing and keeps cap navigation bounded',
+  async (page) => {
+    await mount(page, {
+      fixture: 'cap',
+      scrollToBottom: true,
+      config: { maxMatches: 12 },
+    });
+    const before = await snapshot(page);
+    let snap = await openSearch(page, 'needle', 15000);
+    assertCount(snap, '12 of 12+', 'config cap open');
+    assert(snap.scrollTop === before.scrollTop, 'config cap must not jump the viewport');
+    await pressG(page);
+    snap = await snapshot(page);
+    assertCount(snap, '12 of 12+', 'config cap next');
+    assert(snap.scrollTop === before.scrollTop && !snap.toast, 'config cap next should be a no-op');
+  },
+);
+
 async function main() {
   const filters = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
   const selected = scenarios.filter(
@@ -510,7 +558,7 @@ async function main() {
     );
     process.exit(2);
   }
-  const server = await startServer();
+  const server = await startServer(await buildBrowserRuntime());
   const browser = await puppeteer.launch({
     executablePath: chrome,
     headless: true,
@@ -540,6 +588,11 @@ async function main() {
         await page.waitForFunction(
           () => !!(window.__E2E__ && window.__def && window.React && window.ReactDOM),
           { timeout: 20000 },
+        );
+        const reactVersion = await page.evaluate(() => window.React?.version);
+        assert(
+          /^19\./.test(reactVersion || ''),
+          `e2e runtime should match DSH React 19, got ${reactVersion}`,
         );
         await item.fn(page);
         const stateErrors = await page.evaluate(() => window.__E2E__.snapshot().errors);

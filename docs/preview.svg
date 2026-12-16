@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="Find bar over a conversation transcript with highlighted matches">
+  <rect width="640" height="300" rx="20" fill="#eef2f8"/>
+  <rect x="36" y="32" width="568" height="236" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="66" cy="58" r="9" fill="#dbe4ee"/>
+  <rect x="84" y="54" width="116" height="8" rx="4" fill="#d6dde7"/>
+  <circle cx="566" cy="58" r="3" fill="#cbd5e1"/>
+  <circle cx="554" cy="58" r="3" fill="#cbd5e1"/>
+
+  <rect x="152" y="42" width="360" height="42" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6"/>
+  <circle cx="176" cy="63" r="6" fill="none" stroke="#475569" stroke-width="2"/>
+  <path d="M180.5 67.5 185 72" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+  <rect x="194" y="59" width="88" height="8" rx="4" fill="#475569"/>
+  <rect x="296" y="56" width="44" height="14" rx="7" fill="#e2e8f0"/>
+  <path d="M358 61l5-5 5 5M358 67l5 5 5-5" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M388 52v22" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="406" cy="63" r="5" fill="none" stroke="#64748b" stroke-width="1.8"/>
+  <path d="M403.8 63.2 405.6 65l3-3.4" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="416" y="59" width="20" height="8" rx="4" fill="#94a3b8"/>
+  <circle cx="452" cy="63" r="5" fill="none" stroke="#64748b" stroke-width="1.8"/>
+  <rect x="462" y="59" width="20" height="8" rx="4" fill="#94a3b8"/>
+  <path d="M494 56l12 14m0-14-12 14" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
+
+  <rect x="64" y="110" width="86" height="10" rx="5" fill="#cbd5e1"/>
+  <rect x="160" y="105" width="82" height="20" rx="6" fill="#FFFB00"/>
+  <rect x="171" y="111" width="60" height="8" rx="4" fill="#334155"/>
+  <rect x="252" y="110" width="116" height="10" rx="5" fill="#cbd5e1"/>
+  <rect x="378" y="105" width="72" height="20" rx="6" fill="#FFFB00"/>
+  <rect x="389" y="111" width="50" height="8" rx="4" fill="#334155"/>
+  <rect x="460" y="110" width="88" height="10" rx="5" fill="#d6dde7"/>
+
+  <rect x="56" y="143" width="134" height="28" rx="9" fill="none" stroke="#FFFB00" stroke-width="2.5"/>
+  <rect x="64" y="149" width="118" height="18" rx="6" fill="#B4D8FD"/>
+  <rect x="75" y="154" width="96" height="8" rx="4" fill="#1e293b"/>
+  <rect x="192" y="153" width="150" height="10" rx="5" fill="#cbd5e1"/>
+  <rect x="352" y="153" width="94" height="10" rx="5" fill="#d6dde7"/>
+
+  <rect x="64" y="190" width="132" height="10" rx="5" fill="#d6dde7"/>
+  <rect x="208" y="185" width="78" height="20" rx="6" fill="#FFFB00"/>
+  <rect x="219" y="191" width="56" height="8" rx="4" fill="#334155"/>
+  <rect x="296" y="190" width="168" height="10" rx="5" fill="#cbd5e1"/>
+
+  <rect x="64" y="224" width="74" height="10" rx="5" fill="#d6dde7"/>
+  <rect x="150" y="224" width="204" height="10" rx="5" fill="#cbd5e1"/>
+  <rect x="366" y="224" width="126" height="10" rx="5" fill="#d6dde7"/>
+</svg>

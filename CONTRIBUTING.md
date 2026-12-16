@@ -14,15 +14,18 @@ npm run test:e2e
 npm run format:check
 ```
 
-`npm test` validates the plugin manifest, locale files, bundle patch, client
-entry point, icon dimensions, and license files. `npm run check` additionally
-runs JavaScript syntax checks. `npm run test:e2e` drives the plugin in headless
-Chrome against synthetic DSH-like conversations; it needs a local Chrome or
-Chromium (`CHROME_PATH` overrides autodetection).
+`npm test` validates the plugin manifest, locale files, detail documents,
+Config schema, bundle patch, client entry point, icon dimensions, and license
+files. `npm run check` additionally runs JavaScript syntax checks. `npm run
+test:e2e` drives the plugin in headless Chrome against synthetic DSH-like
+conversations; it needs a local Chrome or Chromium (`CHROME_PATH` overrides
+autodetection), and bundles React 19 from devDependencies with esbuild for the
+test page.
 
 There is no build step: `client.js` is the browser module that DeepSeek Harness
 loads directly. Keep it dependency-free apart from the React and React DOM
-platform seeds provided by the harness module loader.
+platform seeds provided by the harness module loader. The esbuild usage is
+test-only; do not add a runtime build step to the published plugin.
 
 ## Local testing
 

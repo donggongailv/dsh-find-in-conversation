@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Conversation find",
-    "description": "A macOS-style find bar for the current conversation, with match case, highlight all, wrap feedback, and IME-aware search."
+    "description": "Adds a macOS-style find bar to the current conversation. Press ⌘F (Ctrl+F on Windows/Linux) or use the search icon in the conversation header; search rendered text with match case and highlight all, with up to 5000 matches indexed by default (configurable via maxMatches).",
+    "detail": "docs/DETAIL.md"
   }
 }

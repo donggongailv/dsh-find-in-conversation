@@ -535,7 +535,7 @@ window.__ModuleLoader__.load({
       return undefined;
     }
 
-    function findRanges(root, query, matchCase) {
+    function findRanges(root, query, matchCase, limit = MAX_MATCHES) {
       if (!root || !query || !query.trim()) return { ranges: [], truncated: false };
       const scope = root.querySelector('[data-chat-flow]') ?? root;
       const segments = [];
@@ -605,7 +605,7 @@ window.__ModuleLoader__.load({
         range.setStart(startSegment.node, start - startSegment.start);
         range.setEnd(endSegment.node, end - endSegment.start);
         ranges.push(range);
-        if (ranges.length >= MAX_MATCHES) {
+        if (ranges.length >= limit) {
           truncated = true;
           break;
         }
@@ -1176,11 +1176,11 @@ window.__ModuleLoader__.load({
       );
     }
 
-    // The find bar itself. The component owns all transient UI state.
     // Imperative session state: scans, navigation, highlights, pulse, shortcuts.
     class FindSession {
-      constructor(sessionId) {
+      constructor(sessionId, config) {
         this.sessionId = sessionId;
+        this.config = config;
         this.listeners = new Set();
         this.keydownAttached = false;
         this.open = false;
@@ -1402,11 +1402,16 @@ window.__ModuleLoader__.load({
 
       refreshRanges(root) {
         const previousActive = this.ranges[this.activeIndex];
-        const result = findRanges(root, this.query, this.matchCase);
+        const result = findRanges(root, this.query, this.matchCase, this.maxMatches());
         const mapped = indexOfRange(result.ranges, previousActive);
         this.ranges = result.ranges;
         this.truncated = result.truncated;
         return { ranges: result.ranges, truncated: result.truncated, mapped };
+      }
+
+      maxMatches() {
+        const value = this.config?.maxMatches?.get?.();
+        return Number.isFinite(value) && value > 0 ? Math.floor(value) : MAX_MATCHES;
       }
 
       startSearchRuntime() {
@@ -1760,10 +1765,16 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function createFindAction(ctx) {
-      return function FindAction({ sessionId }) {
+    // Fallback for harnesses that do not provide the slot's document portal prop.
+    function BodyPortal({ children }) {
+      return createPortal(children, document.body);
+    }
+
+    function createFindAction(ctx, config) {
+      return function FindAction({ sessionId, useDocumentPortal }) {
         const t = useLocale(ctx);
-        const session = React.useMemo(() => new FindSession(sessionId), [sessionId]);
+        // Config refs are stable for one plugin activation; values are read at scan time.
+        const session = React.useMemo(() => new FindSession(sessionId, config), [sessionId]);
         const snapshot = React.useSyncExternalStore(
           session.subscribe,
           session.getSnapshot,
@@ -1771,6 +1782,7 @@ window.__ModuleLoader__.load({
         );
         const position = useBarPosition(snapshot.open, sessionId);
         const [toastPosition, setToastPosition] = React.useState(null);
+        const Portal = useDocumentPortal ? useDocumentPortal() : BodyPortal;
 
         React.useEffect(() => {
           session.attach();
@@ -2013,17 +2025,12 @@ window.__ModuleLoader__.load({
             )
           : null;
 
-        return h(
-          React.Fragment,
-          null,
-          trigger,
-          createPortal(h(React.Fragment, null, bar, toast, pulseRings), document.body),
-        );
+        return h(React.Fragment, null, trigger, h(Portal, null, bar, toast, pulseRings));
       };
     }
 
     // Plugin lifecycle: locale registration, slot registration, style cleanup.
-    function apply(ctx) {
+    function apply(ctx, config) {
       ctx.effect(() => {
         const style = document.createElement('style');
         style.dataset.plugin = 'dsh-find-in-conversation';
@@ -2041,7 +2048,7 @@ window.__ModuleLoader__.load({
               id: 'dsh-find-in-conversation',
               order: 30,
             },
-            createFindAction(ctx),
+            createFindAction(ctx, config),
           ),
         );
       }, 'conversation find');

@@ -1,6 +1,6 @@
 {
   "name": "dsh-find-in-conversation",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "A macOS-style find bar for searching the current DeepSeek Harness conversation.",
   "license": "MIT",
   "author": "imhansai",
@@ -19,7 +19,7 @@
     "ui"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0",
+    "dsh": "^0.3.0-rc.2",
     "node": ">=20"
   },
   "exports": {
@@ -33,6 +33,7 @@
     "assets/icon.svg",
     "client.js",
     "cordis.patch.yml",
+    "docs",
     "index.js",
     "LICENSE",
     "README.md",
@@ -51,10 +52,12 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.9.10",
     "puppeteer-core": "^26.2.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dsh": {
     "bundle": {

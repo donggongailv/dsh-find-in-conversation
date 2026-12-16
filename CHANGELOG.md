@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-16
+
+### Added
+
+- Localized plugin detail documents (`docs/DETAIL.md`, `docs/DETAIL.zh.md`) with
+  a shared feature preview, and richer `meta.description` copy that names the
+  trigger and the match cap.
+- Optional `maxMatches` config (1–50000, default 5000) declared in the Host
+  Config as a volatile field and synced to the browser face.
+
+### Changed
+
+- The find bar, toast, and pulse rings now render through the slot's
+  `useDocumentPortal` instead of appending directly to `document.body`.
+- Narrowed `engines.dsh` to `^0.3.0-rc.2`, matching the verified DSH runtime.
+- E2E now runs against React 19 (bundled for tests with esbuild) to match the
+  DSH client, and covers `maxMatches` config plus the 13th scenario.
+
 ## [1.1.4] - 2026-12-16
 
 ### Fixed
@@ -127,7 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.5
 [1.1.4]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.4
 [1.1.3]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.3
 [1.1.2]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.2

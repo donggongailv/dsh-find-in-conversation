@@ -109,15 +109,24 @@ npm test
 
 要求：
 
-- DeepSeek Harness `>=0.2.2-rc.1 <0.4.0-0`
+- DeepSeek Harness `^0.3.0-rc.2`
 - 支持 CSS Custom Highlight API 的 Chromium 内核 DSH 客户端
 - macOS、Windows 或 Linux
 
-插件为纯客户端，没有服务端配置。
+插件为纯客户端。唯一的可选项是 `maxMatches`，由 Host Config 声明并同步到浏览器端；可在 profile 的 `cordis.patch.yml` 中覆盖：
+
+```yaml
+- id: dsh-find-in-conversation
+  name: dsh-find-in-conversation
+  config:
+    maxMatches: 10000
+```
+
+默认 5000，允许 1–50000；新值在下一次扫描时生效。
 
 ## 实现说明
 
-- 查找条注册在 `conversation.session.header.actions`，固定定位 UI 通过 body portal 渲染。
+- 触发按钮注册在 `conversation.session.header.actions`；查找条、循环提示和脉冲光环通过该 slot 的 `useDocumentPortal` 渲染。
 - 搜索优先遍历 `[data-chat-flow]` 内的可选文本（没有时回退到当前 `[data-conversation-session]` 根节点），排除输入框、代码块标题、历史加载控件、工具栏、会话侧边面板、轮次导航、悬浮提示、隐藏文本和插件自身界面。
 - 匹配使用 `CSS.highlights` 绘制，不包裹、不改写会话 DOM；全量匹配每次重扫构建一次，当前项/脉冲是独立的 priority-1 叠层。
 - 通过带最大等待时间的防抖 `MutationObserver` 刷新结果；导航前总是先重扫再移动。
@@ -151,21 +160,22 @@ npm run format:check
 
 没有构建步骤：`client.js` 就是 Harness 模块加载器直接加载的浏览器模块，React 和 React DOM 由平台提供，不打包进插件。
 
-`npm test` 校验清单、patch、locale、客户端入口、图标和许可证文件；`npm run check` 额外对两个入口执行 `node --check` 并运行 Node 测试；`npm run test:e2e` 运行无头 Chrome 行为测试（需要本机 Chrome/Chromium，可用 `CHROME_PATH` 指定）。
+`npm test` 校验清单、patch、locale、详情文档、Config schema、图标和许可证文件；`npm run check` 额外对两个入口执行 `node --check` 并运行 Node 测试；`npm run test:e2e` 运行无头 Chrome 行为测试（需要本机 Chrome/Chromium，可用 `CHROME_PATH` 指定）。e2e 会用 esbuild 把 devDependencies 中的 React 19 打成一个测试用浏览器包，以对齐 DSH 客户端运行时；发布插件本身仍无构建步骤。
 
 ## 项目结构
 
-| 路径                       | 用途                                        |
-| -------------------------- | ------------------------------------------- |
-| `client.js`                | 完整客户端插件：UI、搜索、高亮、快捷键      |
-| `index.js`                 | Host 半侧入口；插件为纯客户端，因此为空实现 |
-| `package.json`             | 包元数据与 DSH client/bundle 声明           |
-| `cordis.patch.yml`         | 插入 `dsh-find-in-conversation` 插件行      |
-| `locale/`                  | Plugin Manager 使用的标题与描述             |
-| `assets/icon.svg`          | 与 DSH 内置插件同风格的原创矢量图标         |
-| `test/`                    | 清单、资源和打包检查                        |
-| `e2e/`                     | 无头 Chrome 行为测试（不随 npm 包发布）     |
-| `.github/workflows/ci.yml` | 格式化与测试 CI                             |
+| 路径                       | 用途                                                      |
+| -------------------------- | --------------------------------------------------------- |
+| `client.js`                | 完整客户端插件：UI、搜索、高亮、快捷键                    |
+| `index.js`                 | Host 半侧入口；校验 Config 并把 volatile 字段同步到客户端 |
+| `package.json`             | 包元数据与 DSH client/bundle 声明                         |
+| `cordis.patch.yml`         | 插入 `dsh-find-in-conversation` 插件行                    |
+| `locale/`                  | Plugin Manager 使用的标题、描述与详情文档路径             |
+| `docs/`                    | 本地化详情文档与功能预览图                                |
+| `assets/icon.svg`          | 与 DSH 内置插件同风格的原创矢量图标                       |
+| `test/`                    | 清单、Config、详情、资源和打包检查                        |
+| `e2e/`                     | 无头 Chrome 行为测试（不随 npm 包发布）                   |
+| `.github/workflows/ci.yml` | 格式化与测试 CI                                           |
 
 ## 链接
 

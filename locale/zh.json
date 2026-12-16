@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "会话内查找",
-    "description": "为当前会话提供 macOS 风格查找条，支持区分大小写、高亮全部、循环提示和输入法友好搜索。"
+    "description": "为当前会话添加 macOS 风格查找条。按 ⌘F（Windows/Linux 为 Ctrl+F）或点击会话标题栏的查找图标，可搜索当前已渲染内容，支持区分大小写和高亮全部；默认最多索引 5000 个匹配（可通过 maxMatches 配置）。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

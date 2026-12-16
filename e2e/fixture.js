@@ -99,6 +99,22 @@
       requestAnimationFrame(step);
     });
 
+  // Mirrors DSH's useDocumentPortal: a body-level [data-document-portal] layer.
+  const DocumentPortal = ({ children }) => {
+    const [layer] = window.React.useState(() => {
+      const element = document.createElement('div');
+      element.setAttribute('data-document-portal', '');
+      element.style.display = 'contents';
+      return element;
+    });
+    window.React.useLayoutEffect(() => {
+      document.body.append(layer);
+      return () => layer.remove();
+    }, [layer]);
+    return window.ReactDOM.createPortal(children, layer);
+  };
+  const useDocumentPortal = () => DocumentPortal;
+
   function isApple() {
     return (
       /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') || /Mac OS X/.test(navigator.userAgent)
@@ -388,10 +404,18 @@
       if (name === 'react-dom') return window.ReactDOM;
       throw new Error(`unexpected require(${name})`);
     });
-    plugin.apply(makeCtx());
+    const config = options.config
+      ? Object.fromEntries(
+          Object.entries(options.config).map(([key, value]) => [key, { get: () => value }]),
+        )
+      : undefined;
+    plugin.apply(makeCtx(), config);
     if (!state.component) throw new Error('plugin did not register a slot component');
     state.reactRoot = window.ReactDOM.createRoot(mountContainer);
-    const component = window.React.createElement(state.component, { sessionId: SESSION_ID });
+    const component = window.React.createElement(state.component, {
+      sessionId: SESSION_ID,
+      useDocumentPortal,
+    });
     state.reactRoot.render(
       options.strict
         ? window.React.createElement(window.React.StrictMode, null, component)
@@ -581,6 +605,8 @@
         rect: plainRect(el.getBoundingClientRect()),
       })),
       inputFocused: activeEl === inputEl(),
+      documentPortal: !!document.querySelector('[data-document-portal]'),
+      barInPortal: !!document.querySelector('[data-document-portal] .dsh-fic-bar'),
       activeElement: activeEl
         ? { tag: activeEl.tagName, cls: String(activeEl.className || '') }
         : null,
