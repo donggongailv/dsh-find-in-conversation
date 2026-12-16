@@ -503,7 +503,7 @@ scenario('focus', 'Bar buttons keep keyboard focus in the search input', async (
   );
   assert(controls.length === 2, `expected two option toggles, got ${controls.length}`);
   assert(
-    controls[0].title === 'Highlight all' &&
+    controls[0].title === null &&
       controls[0].ariaLabel === 'Highlight all' &&
       controls[0].pressed === 'true' &&
       controls[0].svg &&
@@ -511,7 +511,7 @@ scenario('focus', 'Bar buttons keep keyboard focus in the search input', async (
     `highlight-all toggle: ${JSON.stringify(controls[0])}`,
   );
   assert(
-    controls[1].title === 'Match case' &&
+    controls[1].title === null &&
       controls[1].ariaLabel === 'Match case' &&
       controls[1].pressed === 'false' &&
       controls[1].svg &&
@@ -540,6 +540,110 @@ scenario('focus', 'Bar buttons keep keyboard focus in the search input', async (
     pressed[1] === 'true',
     `match-case toggle should be pressed, got ${JSON.stringify(pressed)}`,
   );
+});
+
+scenario('tooltips', 'All icon buttons show immediate custom tooltips', async (page) => {
+  const waitForTooltip = async (predicate, label, timeout = 2500) => {
+    const started = Date.now();
+    for (;;) {
+      const snap = await snapshot(page);
+      if (snap.tooltip && snap.tooltip.visible && predicate(snap.tooltip.text)) return snap.tooltip;
+      if (Date.now() - started > timeout) {
+        throw new Error(`tooltip "${label}" timed out: ${JSON.stringify(snap.tooltip)}`);
+      }
+      await page.evaluate(() => window.__E2E__.sleep(25));
+    }
+  };
+  const hoverAndCheck = async (selector, predicate, label) => {
+    await page.mouse.move(640, 500);
+    await page.hover(selector);
+    const tip = await waitForTooltip(predicate, label);
+    assert(
+      tip.rect.left >= 0 && tip.rect.right <= 1280 && tip.rect.top >= 0 && tip.rect.bottom <= 900,
+      `tooltip "${label}" out of viewport: ${JSON.stringify(tip.rect)}`,
+    );
+    await page.mouse.move(640, 500);
+    await page.evaluate(
+      (name) =>
+        window.__E2E__.waitFor(
+          () => !document.querySelector('.dsh-fic-tooltip'),
+          2000,
+          `tooltip "${name}" hidden`,
+        ),
+      label,
+    );
+    return tip;
+  };
+
+  await mount(page, { fixture: 'rows', rowCount: 3 });
+  const triggerTip = await hoverAndCheck(
+    '.dsh-fic-trigger',
+    (text) => /^Search conversation \((⌘F|Ctrl\+F)\)$/.test(text),
+    'trigger',
+  );
+  assert(triggerTip.text.includes('Search conversation'), `trigger tip "${triggerTip.text}"`);
+  let snap = await snapshot(page);
+  assert(!snap.bar, 'hovering the trigger must not open the bar');
+
+  await openSearch(page, 'needle');
+  await hoverAndCheck(
+    '.dsh-fic-nav .dsh-fic-icon-button:first-child',
+    (text) => /^Previous match \((⇧⌘G|Ctrl\+Shift\+G)\)$/.test(text),
+    'previous',
+  );
+  await hoverAndCheck(
+    '.dsh-fic-nav .dsh-fic-icon-button:last-child',
+    (text) => /^Next match \((⌘G|Ctrl\+G)\)$/.test(text),
+    'next',
+  );
+  await hoverAndCheck(
+    '.dsh-fic-options .dsh-fic-toggle:first-child',
+    (text) => text === 'Highlight all',
+    'highlight all',
+  );
+  await hoverAndCheck(
+    '.dsh-fic-options .dsh-fic-toggle:last-child',
+    (text) => text === 'Match case',
+    'match case',
+  );
+  await hoverAndCheck(
+    '.dsh-fic-bar > .dsh-fic-icon-button:last-child',
+    (text) => text === 'Close search',
+    'close',
+  );
+
+  // Keyboard focus shows the same tooltip.
+  await page.evaluate(() =>
+    document.querySelector('.dsh-fic-options .dsh-fic-toggle:first-child').focus(),
+  );
+  await waitForTooltip((text) => text === 'Highlight all', 'focused highlight all');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() =>
+    window.__E2E__.waitFor(
+      () => !document.querySelector('.dsh-fic-tooltip'),
+      2000,
+      'focus tooltip hidden',
+    ),
+  );
+
+  // Disabled previous/next remain hoverable for their tooltips.
+  await search(page, 'missing');
+  await page.mouse.move(640, 500);
+  const prevState = await page.evaluate(() => {
+    const button = document.querySelector('.dsh-fic-nav .dsh-fic-icon-button:first-child');
+    return { ariaDisabled: button.getAttribute('aria-disabled'), disabled: button.disabled };
+  });
+  assert(
+    prevState.ariaDisabled === 'true' && prevState.disabled === false,
+    `disabled prev should stay hoverable: ${JSON.stringify(prevState)}`,
+  );
+  await hoverAndCheck(
+    '.dsh-fic-nav .dsh-fic-icon-button:first-child',
+    (text) => /^Previous match \((⇧⌘G|Ctrl\+Shift\+G)\)$/.test(text),
+    'disabled previous',
+  );
+  snap = await snapshot(page);
+  assert(snap.count.text === '0/0', `disabled buttons should not navigate: ${snap.count.text}`);
 });
 
 scenario('cap', 'The 5000-match cap does not jump away or wrap', async (page) => {

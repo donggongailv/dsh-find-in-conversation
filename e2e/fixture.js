@@ -610,6 +610,16 @@
       inputFocused: activeEl === inputEl(),
       documentPortal: !!document.querySelector('[data-document-portal]'),
       barInPortal: !!document.querySelector('[data-document-portal] .dsh-fic-bar'),
+      tooltip: (() => {
+        const element = document.querySelector('.dsh-fic-tooltip');
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return {
+          text: element.textContent,
+          visible: getComputedStyle(element).visibility !== 'hidden' && rect.width > 0,
+          rect: plainRect(rect),
+        };
+      })(),
       activeElement: activeEl
         ? { tag: activeEl.tagName, cls: String(activeEl.className || '') }
         : null,

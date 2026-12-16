@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-16
+
+### Changed
+
+- Replaced the highlight-all swatch icon with a highlighter-pen illustration.
+- Replaced native `title` hints with custom immediate hover/focus tooltips for
+  every icon button (trigger, previous, next, highlight all, match case, close),
+  rendered through the document portal and clamped to the viewport.
+- Previous/next now use `aria-disabled` while keeping their tooltip and focus
+  behavior.
+- Shortened the find bar from 650px to 560px and refreshed the screenshot and
+  detail preview.
+
 ## [1.1.6] - 2026-12-16
 
 ### Changed
@@ -157,7 +170,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   avoids `Ctrl+F` on macOS.
 - English and Chinese UI copy, plugin metadata, and an original SVG icon.
 
-[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/donggongailv/dsh-find-in-conversation/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.7
 [1.1.6]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.6
 [1.1.5]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.5
 [1.1.4]: https://github.com/donggongailv/dsh-find-in-conversation/releases/tag/v1.1.4

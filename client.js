@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
     const ALL_HIGHLIGHT = 'dsh-fic-all';
     const ACTIVE_HIGHLIGHT = 'dsh-fic-active';
     const PULSE_HIGHLIGHT = 'dsh-fic-active-pulse';
+    const TOOLTIP_ID = 'dsh-fic-tooltip';
     const CHROME_SELECTOR = [
       '[data-chat-aside]',
       '[data-session-panel]',
@@ -141,7 +142,7 @@ window.__ModuleLoader__.load({
   gap: 6px;
   box-sizing: border-box;
   flex-wrap: wrap;
-  width: min(650px, calc(100vw - 24px));
+  width: min(560px, calc(100vw - 24px));
   padding: 6px 7px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 12px;
@@ -212,11 +213,12 @@ window.__ModuleLoader__.load({
   cursor: pointer;
   font: inherit;
 }
-.dsh-fic-icon-button:hover:not(:disabled) {
+.dsh-fic-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
 }
-.dsh-fic-icon-button:disabled {
+.dsh-fic-icon-button:disabled,
+.dsh-fic-icon-button[aria-disabled="true"] {
   opacity: .35;
   cursor: default;
 }
@@ -255,6 +257,27 @@ window.__ModuleLoader__.load({
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.3px;
+}
+.dsh-fic-tooltip {
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 24px));
+  padding: 3px 7px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-bg-overlay));
+  color: var(--dsw-alias-tooltip-label, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: dsh-fic-tooltip-in 100ms ease-out;
+}
+@keyframes dsh-fic-tooltip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .dsh-fic-wrap-toast {
   position: fixed;
@@ -312,7 +335,8 @@ window.__ModuleLoader__.load({
 }
 @media (prefers-reduced-motion: reduce) {
   .dsh-fic-wrap-toast,
-  .dsh-fic-pulse-ring {
+  .dsh-fic-pulse-ring,
+  .dsh-fic-tooltip {
     animation: none;
   }
   .dsh-fic-pulse-ring {
@@ -1085,7 +1109,7 @@ window.__ModuleLoader__.load({
 
     // React hooks for viewport-aware positioning and locale refresh.
     function useBarPosition(open, sessionId) {
-      const [position, setPosition] = React.useState({ top: 72, right: 24, width: 650 });
+      const [position, setPosition] = React.useState({ top: 72, right: 24, width: 560 });
       React.useLayoutEffect(() => {
         if (!open) return undefined;
         let frame = 0;
@@ -1099,7 +1123,7 @@ window.__ModuleLoader__.load({
             setPosition({
               top: Math.max(8, Math.round(rect.top + 10)),
               right: Math.max(8, Math.round(window.innerWidth - rect.right + 12)),
-              width: Math.max(240, Math.min(650, Math.round(rect.width - 24))),
+              width: Math.max(240, Math.min(560, Math.round(rect.width - 24))),
             });
           });
         };
@@ -1206,21 +1230,36 @@ window.__ModuleLoader__.load({
           width: 18,
           height: 16,
           viewBox: '0 0 18 16',
+          fill: 'none',
           'aria-hidden': true,
           focusable: false,
         },
-        h('rect', { x: 1.5, y: 2.3, width: 15, height: 4, rx: 1.6, fill: '#FFFB00' }),
-        h('rect', { x: 3.5, y: 3.8, width: 9, height: 1.2, rx: 0.6, fill: '#253042' }),
-        h('rect', { x: 1.5, y: 8.3, width: 15, height: 4, rx: 1.6, fill: '#FFFB00' }),
-        h('rect', { x: 3.5, y: 9.8, width: 11, height: 1.2, rx: 0.6, fill: '#253042' }),
-        h('rect', {
-          x: 1.5,
-          y: 14,
-          width: 9,
-          height: 1.5,
-          rx: 0.75,
+        h('path', {
+          d: 'M8.2 1.8 11.2 2.7 6.7 8.8 4.7 6.9 8.2 1.8Z',
           fill: 'currentColor',
-          opacity: 0.55,
+          fillOpacity: 0.16,
+          stroke: 'currentColor',
+          strokeWidth: 1.3,
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'M4.7 6.9 6.7 8.8 4.1 9.9 2.4 8.2 4.7 6.9Z',
+          fill: '#FFFB00',
+          stroke: '#FFFB00',
+          strokeWidth: 0.6,
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'M2.3 13.7h10.2',
+          stroke: '#FFFB00',
+          strokeWidth: 2.2,
+          strokeLinecap: 'round',
+        }),
+        h('path', {
+          d: 'M13.1 2.4 15.6 5',
+          stroke: 'currentColor',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
         }),
       );
     }
@@ -1877,6 +1916,71 @@ window.__ModuleLoader__.load({
           };
         }, [snapshot.wrapNotice, snapshot.wrapRevision, sessionId]);
 
+        const [tooltip, setTooltip] = React.useState(null);
+        const [tooltipPosition, setTooltipPosition] = React.useState(null);
+        const tooltipRef = React.useRef(null);
+        const hideTooltip = React.useCallback(() => {
+          setTooltip(null);
+          setTooltipPosition(null);
+        }, []);
+        const showTooltip = React.useCallback((event, label) => {
+          const anchor = event.currentTarget;
+          if (!(anchor instanceof HTMLElement)) return;
+          setTooltip({ label, anchor });
+        }, []);
+        const iconEvents = React.useCallback(
+          (label, options = {}) => ({
+            onMouseEnter: (event) => showTooltip(event, label),
+            onMouseLeave: hideTooltip,
+            onFocus: (event) => showTooltip(event, label),
+            onBlur: hideTooltip,
+            onMouseDown: (event) => {
+              if (options.keepFocus) keepInputFocus(event);
+              hideTooltip();
+            },
+          }),
+          [showTooltip, hideTooltip],
+        );
+
+        React.useEffect(() => {
+          hideTooltip();
+        }, [snapshot.open, hideTooltip]);
+
+        React.useLayoutEffect(() => {
+          if (!tooltip) return undefined;
+          const bubble = tooltipRef.current;
+          if (!bubble) return undefined;
+          const anchor = tooltip.anchor;
+          const update = () => {
+            if (!anchor.isConnected) {
+              hideTooltip();
+              return;
+            }
+            const anchorRect = anchor.getBoundingClientRect();
+            const bubbleRect = bubble.getBoundingClientRect();
+            const margin = 8;
+            const gap = 8;
+            let left = anchorRect.left + anchorRect.width / 2 - bubbleRect.width / 2;
+            left = Math.min(
+              Math.max(left, margin),
+              Math.max(margin, window.innerWidth - margin - bubbleRect.width),
+            );
+            let top = anchorRect.bottom + gap;
+            if (top + bubbleRect.height > window.innerHeight - margin) {
+              top = anchorRect.top - gap - bubbleRect.height;
+            }
+            top = Math.max(margin, top);
+            setTooltipPosition({ left: Math.round(left), top: Math.round(top) });
+          };
+          update();
+          anchor.setAttribute('aria-describedby', TOOLTIP_ID);
+          window.addEventListener('resize', update);
+          return () => {
+            window.removeEventListener('resize', update);
+            anchor.removeAttribute('aria-describedby');
+          };
+        }, [tooltip, hideTooltip]);
+
         const {
           open,
           query,
@@ -1896,143 +2000,161 @@ window.__ModuleLoader__.load({
         const emptyCount = composing || !query.trim();
         const countText = emptyCount ? '—' : t('search.count', { current, total });
         const countLabel = emptyCount ? undefined : t('search.countLabel', { current, total });
+        const openTip = `${t('search.open')} (${OPEN_CHORD})`;
+        const previousTip = `${t('search.previous')} (${PREV_CHORD})`;
+        const nextTip = `${t('search.next')} (${NEXT_CHORD})`;
 
         const trigger = h(
           'button',
           {
             type: 'button',
             className: 'dsh-fic-trigger',
-            title: `${t('search.open')} (${OPEN_CHORD})`,
             'aria-label': t('search.open'),
             'aria-expanded': open,
             'data-window-drag-exclude': '',
-            onClick: () => (open ? session.close() : session.openBar()),
+            ...iconEvents(openTip),
+            onClick: () => {
+              hideTooltip();
+              if (open) session.close();
+              else session.openBar();
+            },
           },
           searchIcon(),
         );
 
-        if (!open) return trigger;
-
-        const bar = h(
-          'div',
-          {
-            className: 'dsh-fic-bar',
-            role: 'search',
-            'aria-label': t('search.label'),
-            'data-window-drag-exclude': '',
-            style: {
-              top: position.top,
-              right: position.right,
-              width: position.width,
-              maxWidth: 'calc(100vw - 24px)',
-            },
-          },
-          h('span', { className: 'dsh-fic-leading', 'aria-hidden': true }, searchIcon()),
-          h('input', {
-            ref: (node) => session.setInput(node),
-            className: 'dsh-fic-input',
-            type: 'text',
-            value: query,
-            placeholder: t('search.placeholder'),
-            'aria-label': t('search.label'),
-            autoComplete: 'off',
-            spellCheck: false,
-            onChange: (event) => session.setQuery(event.target.value),
-            onCompositionStart: () => session.startComposition(),
-            onCompositionEnd: (event) => session.endComposition(event.currentTarget.value),
-            onKeyDown: (event) => {
-              if (event.isComposing || composing) return;
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                session.navigate(event.shiftKey ? -1 : 1);
-              }
-            },
-          }),
-          h(
-            'span',
-            {
-              className: 'dsh-fic-count',
-              role: 'status',
-              'aria-live': 'polite',
-              'aria-atomic': 'true',
-              'aria-label': countLabel,
-              'data-empty': matches === 0 ? 'true' : 'false',
-            },
-            countText,
-          ),
-          h(
-            'span',
-            { className: 'dsh-fic-nav' },
-            h(
-              'button',
+        const bar = open
+          ? h(
+              'div',
               {
-                type: 'button',
-                className: 'dsh-fic-icon-button',
-                title: `${t('search.previous')} (${PREV_CHORD})`,
-                'aria-label': t('search.previous'),
-                disabled: matches === 0,
-                onMouseDown: keepInputFocus,
-                onClick: () => session.navigate(-1),
+                className: 'dsh-fic-bar',
+                role: 'search',
+                'aria-label': t('search.label'),
+                'data-window-drag-exclude': '',
+                style: {
+                  top: position.top,
+                  right: position.right,
+                  width: position.width,
+                  maxWidth: 'calc(100vw - 24px)',
+                },
               },
-              chevronIcon('up'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsh-fic-icon-button',
-                title: `${t('search.next')} (${NEXT_CHORD})`,
-                'aria-label': t('search.next'),
-                disabled: matches === 0,
-                onMouseDown: keepInputFocus,
-                onClick: () => session.navigate(1),
-              },
-              chevronIcon('down'),
-            ),
-          ),
-          h('span', { className: 'dsh-fic-divider', 'aria-hidden': true }),
-          h(
-            'span',
-            { className: 'dsh-fic-options' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsh-fic-toggle',
-                'aria-pressed': highlightAll,
-                'aria-label': t('search.highlightAll'),
-                title: t('search.highlightAll'),
-                onMouseDown: keepInputFocus,
-                onClick: () => session.setHighlightAll(!highlightAll),
-              },
-              highlightAllIcon(),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsh-fic-toggle',
-                'aria-pressed': matchCase,
-                'aria-label': t('search.matchCase'),
-                title: t('search.matchCase'),
-                onMouseDown: keepInputFocus,
-                onClick: () => session.setMatchCase(!matchCase),
-              },
-              matchCaseIcon(),
-            ),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dsh-fic-icon-button',
-              title: t('search.close'),
-              'aria-label': t('search.close'),
-              onClick: () => session.close(),
-            },
-            closeIcon(),
-          ),
-        );
+              h('span', { className: 'dsh-fic-leading', 'aria-hidden': true }, searchIcon()),
+              h('input', {
+                ref: (node) => session.setInput(node),
+                className: 'dsh-fic-input',
+                type: 'text',
+                value: query,
+                placeholder: t('search.placeholder'),
+                'aria-label': t('search.label'),
+                autoComplete: 'off',
+                spellCheck: false,
+                onChange: (event) => session.setQuery(event.target.value),
+                onCompositionStart: () => session.startComposition(),
+                onCompositionEnd: (event) => session.endComposition(event.currentTarget.value),
+                onKeyDown: (event) => {
+                  if (event.isComposing || composing) return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    session.navigate(event.shiftKey ? -1 : 1);
+                  }
+                },
+              }),
+              h(
+                'span',
+                {
+                  className: 'dsh-fic-count',
+                  role: 'status',
+                  'aria-live': 'polite',
+                  'aria-atomic': 'true',
+                  'aria-label': countLabel,
+                  'data-empty': matches === 0 ? 'true' : 'false',
+                },
+                countText,
+              ),
+              h(
+                'span',
+                { className: 'dsh-fic-nav' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-fic-icon-button',
+                    'aria-label': t('search.previous'),
+                    'aria-disabled': matches === 0 ? 'true' : undefined,
+                    ...iconEvents(previousTip, { keepFocus: true }),
+                    onClick: () => {
+                      hideTooltip();
+                      if (matches > 0) session.navigate(-1);
+                    },
+                  },
+                  chevronIcon('up'),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-fic-icon-button',
+                    'aria-label': t('search.next'),
+                    'aria-disabled': matches === 0 ? 'true' : undefined,
+                    ...iconEvents(nextTip, { keepFocus: true }),
+                    onClick: () => {
+                      hideTooltip();
+                      if (matches > 0) session.navigate(1);
+                    },
+                  },
+                  chevronIcon('down'),
+                ),
+              ),
+              h('span', { className: 'dsh-fic-divider', 'aria-hidden': true }),
+              h(
+                'span',
+                { className: 'dsh-fic-options' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-fic-toggle',
+                    'aria-pressed': highlightAll,
+                    'aria-label': t('search.highlightAll'),
+                    ...iconEvents(t('search.highlightAll'), { keepFocus: true }),
+                    onClick: () => {
+                      hideTooltip();
+                      session.setHighlightAll(!highlightAll);
+                    },
+                  },
+                  highlightAllIcon(),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-fic-toggle',
+                    'aria-pressed': matchCase,
+                    'aria-label': t('search.matchCase'),
+                    ...iconEvents(t('search.matchCase'), { keepFocus: true }),
+                    onClick: () => {
+                      hideTooltip();
+                      session.setMatchCase(!matchCase);
+                    },
+                  },
+                  matchCaseIcon(),
+                ),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsh-fic-icon-button',
+                  'aria-label': t('search.close'),
+                  ...iconEvents(t('search.close')),
+                  onClick: () => {
+                    hideTooltip();
+                    session.close();
+                  },
+                },
+                closeIcon(),
+              ),
+            )
+          : null;
 
         const toast =
           wrapNotice && toastPosition
@@ -2075,7 +2197,24 @@ window.__ModuleLoader__.load({
             )
           : null;
 
-        return h(React.Fragment, null, trigger, h(Portal, null, bar, toast, pulseRings));
+        const tooltipElement = tooltip
+          ? h(
+              'div',
+              {
+                ref: tooltipRef,
+                id: TOOLTIP_ID,
+                className: 'dsh-fic-tooltip',
+                role: 'tooltip',
+                style: tooltipPosition
+                  ? { left: tooltipPosition.left, top: tooltipPosition.top }
+                  : { visibility: 'hidden' },
+              },
+              tooltip.label,
+            )
+          : null;
+        const overlay =
+          open || tooltipElement ? h(Portal, null, tooltipElement, bar, toast, pulseRings) : null;
+        return h(React.Fragment, null, trigger, overlay);
       };
     }
 

@@ -25,7 +25,7 @@ without losing your place.
 
 ## Screenshot
 
-![Find bar showing the current match, a 3/4 match count, highlight-all and match-case icon toggles, and highlighted matches](assets/screenshot.webp)
+![Find bar showing a 3/4 match count, highlighter and Aa icon toggles, a hover tooltip, and highlighted matches](assets/screenshot.webp)
 
 The screenshot shows the find bar over a conversation. Other matches stay yellow;
 the active match settles into blue after the 500 ms pulse.
@@ -62,8 +62,9 @@ requests, and no changes to the conversation text.
   one large box around the whole range.
 - **Compact controls.** The counter reads `current/total` (for example `3/9`,
   or `5000/5000+` at the cap), with a localized full label for screen readers.
-  Highlight-all and match-case are icon toggles with tooltips and pressed
-  states.
+  Highlight-all and match-case are icon toggles with immediate hover/focus
+  tooltips and pressed states; every icon button shows its tooltip through the
+  document portal.
 - **Wrap feedback.** Moving past the last match or before the first shows a
   brief centered toast so the loop is obvious.
 - **IME aware.** While a Chinese/Japanese input-method candidate window is open,
